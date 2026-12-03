@@ -165,6 +165,15 @@ function M.show(deck, n, opts)
   deck = vim.fn.fnamemodify(vim.fn.expand(deck), ":p")
   local slides = parse(deck)
   if #slides == 0 then error("no slides in " .. deck) end
+  -- n may be a number or part of a slide's heading
+  if type(n) == "string" and not tonumber(n) then
+    local want, found = n:lower(), nil
+    for i, s in ipairs(slides) do
+      if heading(s, i):lower():find(want, 1, true) then found = found or i end
+    end
+    if not found then error("no slide titled " .. n) end
+    n = found
+  end
   n = math.max(1, math.min(tonumber(n) or 1, #slides))
   local slide = trim(slides[n])
   local title = heading(slide, n)
