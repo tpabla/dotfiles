@@ -6,6 +6,8 @@ user_invocable: true
 
 # Explain
 
+To walk the user through code inside their running Neovim, use the `tour` skill instead. This skill is for pages opened in a browser.
+
 Docs are single self-contained HTML files. nginx serves them from `~/.explain-skill/docs` at `<base_url>/docs/`. Each file carries its metadata (title, status, tags) in a JSON block, and the index pages are rebuilt from that metadata.
 
 ```
