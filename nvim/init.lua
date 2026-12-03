@@ -71,19 +71,9 @@ if os.getenv('SSH_TTY') then
   }
 end
 
--- herdr-app hands nvim a stale size at startup and only a real pane resize
--- corrects it. Zooming and unzooming the pane resizes it twice and restores
--- the layout exactly.
-if os.getenv('HC_TERMINAL_ID') then
-  vim.api.nvim_create_autocmd('UIEnter', {
-    group = vim.api.nvim_create_augroup('herdr_app_resize', { clear = true }),
-    once = true,
-    callback = function()
-      local function zoom() vim.system({ 'herdr-app', 'do', 'pane.zoom' }) end
-      vim.defer_fn(zoom, 100)
-      vim.defer_fn(zoom, 300)
-    end,
-  })
+-- herdr TUI sets HERDR_PANE_ID; herdr-app (via herdr-core) sets HC_TERMINAL_ID
+if os.getenv('HC_TERMINAL_ID') and not os.getenv('HERDR_PANE_ID') then
+  require('herdr_app_nav').setup(os.getenv('HC_TERMINAL_ID'))
 end
 
 -- Set window borders to white
