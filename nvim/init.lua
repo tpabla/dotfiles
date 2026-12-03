@@ -40,7 +40,11 @@ require("lazy").setup(
     },
     ui = {
       border = 'rounded',
-    }
+    },
+    -- the reload notice waits for Enter, and a waiting nvim answers no RPC
+    change_detection = {
+      notify = false,
+    },
   }
 )
 
