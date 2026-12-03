@@ -137,6 +137,7 @@ end))
 
 -- custom mapping for plugins
 require('remap')
+require('agent_comment').setup()
 
 -- custom functions to be added to
 local functions = require('functions')

@@ -243,6 +243,8 @@ return {
             }
 
             require("render-markdown").setup({
+                -- Keep <!-- AGENT: ... --> comments visible while editing.
+                html = { comment = { conceal = false } },
                 heading = {
                     enabled = true,
                     sign = false,

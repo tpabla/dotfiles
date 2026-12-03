@@ -13,6 +13,7 @@ return {
         PERF = { icon = " ", alt = { "OPTIM", "PERFORMANCE", "OPTIMIZE" } },
         NOTE = { icon = " ", color = "hint", alt = { "INFO" } },
         TEST = { icon = "⏲ ", color = "test", alt = { "TESTING", "PASSED", "FAILED" } },
+        AGENT = { icon = "> ", color = "test" },
       },
       gui = { "bold" },
       merge_keywords = true,
@@ -57,6 +58,7 @@ return {
     vim.api.nvim_set_hl(0, "TodoBgTEST", { fg = "#ff79c6", bg = "#1a1a2e", bold = true })
     vim.api.nvim_set_hl(0, "TodoBgWARN", { fg = "#ffb86c", bg = "#1a1a2e", bold = true })
     vim.api.nvim_set_hl(0, "TodoBgPERF", { fg = "#bd93f9", bg = "#1a1a2e", bold = true })
+    vim.api.nvim_set_hl(0, "TodoBgAGENT", { fg = "#000000", bg = "#ff79c6", bold = true })
 
     -- DRY tags will be added by TodoAI integration
     vim.api.nvim_set_hl(0, "TodoBgDRY", { fg = "#50fa7b", bg = "#1a1a2e", bold = true })    -- Matrix green
