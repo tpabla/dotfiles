@@ -187,6 +187,7 @@ function M.show(deck, n, opts)
   local path, ranges = target(slide, deck)
   local shown = show_code(code, path, ranges or {})
   drawer = show_slide(drawer, slide, title, opts.height or 18)
+  vim.wo[drawer].winbar = (" %d/%d  %s"):format(n, #slides, (title:gsub("%%", "%%%%")))
   vim.api.nvim_set_current_win(from_drawer and drawer or code)
 
   state.deck, state.n, state.total = deck, n, #slides
@@ -196,7 +197,12 @@ end
 
 function M.step(delta)
   if not state.deck then return "no tour" end
-  return M.show(state.deck, (state.n or 1) + delta)
+  local to = (state.n or 1) + delta
+  if to < 1 or to > (state.total or 1) then
+    vim.notify(("Tour: no %s slide (%d/%d)"):format(delta > 0 and "next" or "previous", state.n, state.total))
+    return "at the end"
+  end
+  return M.show(state.deck, to)
 end
 
 function M.status()

@@ -69,7 +69,7 @@ Explanation in ordinary markdown: short paragraphs, a table, or a mermaid diagra
 ```
 
 - Slides are separated by a line containing only `---`.
-- The first slide is the title slide.
+- The first slide is the title slide, so the first content slide is 2. Don't number headings: the drawer's title bar shows the position (`3/5`).
 - `**Showing:**` names the file to open above the drawer, in backticks, then optionally `lines` and the ranges to highlight (`9-10, 14, 35-38`). A path is absolute, starts with `~`, or is relative to the project folder (the parent of `.tour/`). A slide without a Showing line leaves the code window as it is.
 - When a slide refers to lines, give the line numbers in the text too, so the deck still reads well outside Neovim.
 - Mermaid blocks render as images in the drawer. Keep diagrams wide rather than tall (`flowchart LR`), and check a new diagram with `mmdc` if it doesn't appear.
