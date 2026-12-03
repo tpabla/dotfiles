@@ -28,8 +28,8 @@ for s in "$HOME"/.local/state/nvim/herdr-*.sock \
          "${TMPDIR:-/tmp}"/nvim."$USER"/*/nvim.*.0 \
          "${XDG_RUNTIME_DIR:-/nonexistent}"/nvim.*.0; do
   [ -S "$s" ] || continue
-  # a Neovim stuck at a prompt never answers: give each one two seconds
-  info=$(perl -e 'alarm 2; exec @ARGV' nvim --server "$s" --remote-expr 'getpid() . "|" . getcwd()' 2>/dev/null) || continue
+  # a Neovim stuck at a prompt never answers: give each one five seconds
+  info=$(perl -e 'alarm 5; exec @ARGV' nvim --server "$s" --remote-expr 'getpid() . "|" . getcwd()' 2>/dev/null) || continue
   [ -n "$info" ] || continue
   pid=${info%%|*}
   case " $seen " in *" $pid "*) continue ;; esac
