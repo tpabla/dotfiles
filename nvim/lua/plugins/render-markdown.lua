@@ -167,6 +167,24 @@ local function with_pixel_size(size)
     end
 end
 
+-- Sends the data of every shown diagram to the terminal again
+local function refresh_diagrams()
+    local resent = {}
+    for p in pairs(placements) do
+        if not p.closed and p.img.sent and not resent[p.img] then
+            resent[p.img] = true
+            p.img.sent = false
+            p.img:send()
+        end
+    end
+    for p in pairs(placements) do
+        if not p.closed then
+            p._state = nil
+            p:update()
+        end
+    end
+end
+
 -- Source of the mermaid block under the cursor, or nil
 local function mermaid_at_cursor()
     local row = vim.api.nvim_win_get_cursor(0)[1] - 1
@@ -444,6 +462,15 @@ return {
             -- A herdr-app terminal may be shown by a Herdr on another machine,
             -- which can't read image files from this disk: send the data itself.
             if vim.env.HC_TERMINAL_ID then Snacks.image.terminal.env().remote = true end
+            -- When an image's last placement goes (scrolled away, slide changed),
+            -- snacks deletes it in the terminal but keeps it marked as sent, so
+            -- the same diagram placed again is never resent and shows blank.
+            local Image = Snacks.image.image
+            local del = Image.del
+            Image.del = function(self, pid)
+                del(self, pid)
+                if not next(self.placements) then self.sent = false end
+            end
             local convert = Snacks.image.convert.convert
             Snacks.image.convert.convert = function(o)
                 o.src = fit_png(o.src)
@@ -468,6 +495,8 @@ return {
         init = function()
             vim.api.nvim_create_user_command("DiagramView", view_diagram,
                 { desc = "Open the mermaid diagram under the cursor large, in a new tab" })
+            vim.api.nvim_create_user_command("DiagramRefresh", refresh_diagrams,
+                { desc = "Resend shown diagrams to the terminal" })
             vim.api.nvim_create_autocmd("FileType", {
                 pattern = "markdown",
                 callback = function(ev)

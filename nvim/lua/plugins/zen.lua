@@ -7,6 +7,7 @@ return {
       config = function()
         require("typewriter").setup({
           enable_notifications = false,
+          enable_horizontal_scroll = false,
         })
       end,
     },
