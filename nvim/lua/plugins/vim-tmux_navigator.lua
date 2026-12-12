@@ -1,6 +1,10 @@
 return {
     "christoomey/vim-tmux-navigator",
     cond = function()
-        return vim.env.HERDR_PANE_ID == nil and vim.env.HC_TERMINAL_ID == nil
+        if vim.env.HERDR_PANE_ID ~= nil or vim.env.HC_TERMINAL_ID ~= nil then
+            return false
+        end
+        -- in Rex without tmux, vim-rex-navigator owns the keys
+        return vim.env.REX_BLOCK == nil or vim.env.TMUX ~= nil
     end,
 }
