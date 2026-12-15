@@ -15,7 +15,10 @@ Read the repo's CLAUDE.md, AGENTS.md or README for its build and test commands, 
 Process:
 1. <steps specific to this item>
 2. If the user's CLAUDE.md asks for approval before a step (test cases, placement, signatures),
-   put the questions on a page, end the turn with STATUS: needs-orchestrator, and wait.
+   write the questions in your final message (or a report file you name there), end the turn
+   with STATUS: needs-orchestrator, and wait. Don't open pages or ask the user yourself: the
+   orchestrator collects every worker's questions, asks the user in its own tab, and relays the
+   answers to you.
 3. Run the tests, with counts against a baseline taken before your change.
 4. Review loop: run /code-review max and fix what it finds. Commit and push, and open a PR
    (draft unless told otherwise) whose title names <item>. Comment `bugbot run` on the PR,
@@ -26,12 +29,14 @@ Rules:
 - Never merge, apply infrastructure, or write to Slack, Notion or Linear unless the orchestrator
   says the user approved it.
 - Never print secrets. Never force-push.
-- If the user types in your tab, their words override this brief.
+- The user talks to the orchestrator, not to you. Decisions reach you as orchestrator messages.
+  If the user does type in your tab, their words override this brief and any relayed message.
 - If a permission check blocks an action, stop and say so in your STATUS line. Don't work around it.
 - End every turn with exactly one line:
   STATUS: <working|needs-orchestrator|ready-for-review|blocked> - <one sentence>
-- herdr-app only: also run
+- herdr-app only (never in Rex): also run
   hc label "$HC_TERMINAL_ID" "orch.status=<state> - <one sentence>"
+- In Rex, use only rex for anything about tabs or panes; never hc or herdr-app.
 ```
 
 ## STATUS states

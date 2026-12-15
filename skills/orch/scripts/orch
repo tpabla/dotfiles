@@ -1,6 +1,7 @@
 #!/bin/sh
-# Helpers for the orch skill. Works in herdr-app (through hc) and in the herdr TUI.
-# Calls hc, herdr-app, herdr and jq from PATH; tests put fakes first on PATH.
+# Helpers for the orch skill. Works in the herdr TUI, in Rex (through rex) and in herdr-app
+# (through hc). Inside Rex it only ever calls rex: hc terminals don't show up as Rex tabs.
+# Calls hc, herdr-app, herdr, rex and jq from PATH; tests put fakes first on PATH.
 set -eu
 
 POLL="${ORCH_POLL:-1}"
@@ -9,7 +10,7 @@ STARTED_PREFIX="working - new input"
 usage() {
   cat <<'EOF'
 usage: orch <command> [args]
-  env                       print herdr-app, tui or none
+  env                       print tui, rex, herdr-app or none
   project                   this space's project: its name as a slug, else the git repo name
   claim [project]           become the orchestrator: label self, rename own tab; a project that
                             differs from the space name renames the space
@@ -19,6 +20,7 @@ usage: orch <command> [args]
                             start a worker Claude session in its own tab
   send <name> <text>        prompt a worker and return once its turn has started
   wait <name> [seconds]     wait until the worker's turn ends with a STATUS (default 1800s)
+  read <name> [lines]       print the end of the worker's pane (default 60 lines)
   doctor                    check the tools and hooks this skill needs
 EOF
 }
@@ -29,8 +31,11 @@ slug() {
   printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9][^a-z0-9]*/-/g' -e 's/^-//' | cut -c1-32 | sed 's/-$//'
 }
 
+# Rex comes before herdr-app: a Rex terminal can inherit HC_TERMINAL_ID, and hc terminals are
+# invisible in Rex.
 orch_env() {
   if [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ]; then echo tui
+  elif [ -n "${REX_BLOCK:-}" ] && command -v rex >/dev/null 2>&1; then echo rex
   elif [ -n "${HC_TERMINAL_ID:-}" ] && command -v hc >/dev/null 2>&1; then echo herdr-app
   else echo none
   fi
@@ -38,7 +43,7 @@ orch_env() {
 
 need_env() {
   ENV=$(orch_env)
-  [ "$ENV" != none ] || die "not inside herdr or herdr-app"
+  [ "$ENV" != none ] || die "not inside herdr, herdr-app or Rex"
 }
 
 # The main repo's name, also from inside one of its worktrees.
@@ -63,6 +68,35 @@ my_tab() {
 }
 terminals() { hc ls --json | jq -r '.terminals[].address'; }
 
+# Rex ------------------------------------------------------------------------
+# The Rex session is the project, a window (tab) per worker named by its state, and the
+# worker's block labelled with its name. Rex reports agent state itself (program_status), so
+# Rex needs no labels or hooks.
+
+TAB_STATES='^(work|needs-you|review|done):'
+
+rex_my_window() { rex block inspect "$REX_BLOCK" --json | jq -r '.block.window_id'; }
+rex_session_label() { rex session inspect --json | jq -r '.label // empty'; }
+rex_block_of() {
+  rex block ls --json | jq -r --arg n "$1" '[.blocks[] | select(.label == $n) | .block_id] | first // empty'
+}
+rex_need_block() {
+  b=$(rex_block_of "$1")
+  [ -n "$b" ] || die "no Rex pane labelled $1 in this session"
+  echo "$b"
+}
+# The newest root record a program reported: idle, working, done, blocked or error.
+rex_state() {
+  rex block call program_status -b "$1" 2>/dev/null |
+    jq -r '[.records[]? | select(.id == null)] | sort_by(.updated_at) | last | if . == null then "" else .state + (if .kind then " " + .kind else "" end) end'
+}
+rex_foreground() { rex block call process -b "$1" 2>/dev/null | jq -r '.foreground.argv0 // .foreground.name // empty'; }
+rex_session_id() {
+  rex block call program_resume_records -b "$1" 2>/dev/null |
+    jq -r '[.records[]? | select(.program == "claude") | .command as $c | ($c | index("--resume")) as $i | select($i != null) | $c[$i + 1]] | last // empty'
+}
+rex_tail() { rex capture -b "$1" --trim --unwrap | tail -n "${2:-60}"; }
+
 # herdr TUI ------------------------------------------------------------------
 
 ws_label() { herdr workspace get "$HERDR_WORKSPACE_ID" | jq -r '.result.workspace.label // empty'; }
@@ -79,6 +113,7 @@ cmd_project() {
   case $(orch_env) in
     herdr-app) name=$(space_name "$(my_label herdr.space)") ;;
     tui) name=$(ws_label); if unlabelled "$name"; then name=""; fi ;;
+    rex) name=$(rex_session_label) ;;
   esac
   p=$(slug "$name")
   [ -n "$p" ] || p=$(repo_project)
@@ -115,6 +150,12 @@ cmd_claim() {
       fi
       herdr tab rename "$HERDR_TAB_ID" "$p orchestrator" >/dev/null
       ;;
+    rex)
+      if [ -n "$given" ] && [ "$p" != "$current" ]; then
+        rex session rename "$(rex block inspect "$REX_BLOCK" --json | jq -r .session_id)" "$given" >/dev/null
+      fi
+      rex window rename "$(rex_my_window)" "$p orchestrator" >/dev/null
+      ;;
   esac
   echo "$p"
 }
@@ -128,6 +169,9 @@ cmd_sync() {
     if [ "$old" = "$p" ]; then echo "unchanged $p"; return; fi
     cmd_claim >/dev/null
     echo "renamed $old -> $p"
+  elif [ "$ENV" = rex ]; then
+    rex window rename "$(rex_my_window)" "$p orchestrator" >/dev/null
+    echo "synced $p"
   else
     herdr tab rename "$HERDR_TAB_ID" "$p orchestrator" >/dev/null
     echo "synced $p"
@@ -151,6 +195,18 @@ cmd_workers() {
       herdr tab list --workspace "$HERDR_WORKSPACE_ID" | jq -c '
         .result.tabs[] | select(.label | test("^(work|needs-you|review|done):"))
         | {tab: .tab_id, label, state: .agent_status}'
+      ;;
+    rex)
+      rex window ls --json | jq -c --arg re "$TAB_STATES" '
+        .windows[] | select(.label | test($re)) | . as $w
+        | [.layers[].blocks[]][] | select(.label != "shell")
+        | {block: .block_id, name: .label, tab: $w.label, window: $w.window_id,
+           item: ($w.label | sub("^[a-z-]+: *"; "") | sub(" *#[0-9]+$"; ""))}' |
+        while IFS= read -r w; do
+          b=$(printf '%s' "$w" | jq -r .block)
+          printf '%s' "$w" | jq -c --arg st "$(rex_state "$b")" --arg s "$(rex_tail "$b" 40 | last_status)" \
+            --arg id "$(rex_session_id "$b")" '. + {state: $st, status: $s, session: $id}'
+        done
       ;;
   esac
 }
@@ -188,8 +244,15 @@ cmd_spawn() {
         --label "herdr.space=$(my_label herdr.space)" --cwd "$cwd" -- "$@")
       addr=$(printf '%s' "$out" | jq -r '.address // empty')
       [ -n "$addr" ] || die "spawn: hc run gave no address: $out"
-      # keep needs the address; a name is rejected.
-      herdr-app do terminal.keep --terminal "$addr" >/dev/null
+      orch_tab=$(my_tab)
+      # keep needs the address; a name is rejected. The app registers a new terminal a moment
+      # after hc run returns, and keep fails until then.
+      i=0
+      until keep_out=$(herdr-app do terminal.keep --terminal "$addr" 2>&1); do
+        i=$((i + 1))
+        [ $i -lt 20 ] || die "spawn: terminal.keep failed for $addr: $keep_out"
+        sleep "$POLL"
+      done
       # The window places the terminal in a new tab shortly after launch.
       tab="" i=0
       while [ $i -lt 20 ]; do
@@ -197,8 +260,43 @@ cmd_spawn() {
         [ -n "$tab" ] && break
         sleep "$POLL"; i=$((i + 1))
       done
-      if [ -n "$tab" ]; then herdr-app do tab.rename --id "$tab" --name "$tab_label" >/dev/null; fi
+      if [ -z "$tab" ]; then echo "orch: spawn: no tab found for $addr; rename it by hand" >&2
+      elif ! out=$(herdr-app do tab.rename --id "$tab" --name "$tab_label" 2>&1); then
+        echo "orch: spawn: tab.rename failed: $out" >&2
+      fi
+      # terminal.keep has no focus option and shows the new tab; the user stays on the orchestrator.
+      if [ -n "$orch_tab" ] && ! out=$(herdr-app do tab.select --id "$orch_tab" 2>&1); then
+        echo "orch: spawn: tab.select failed: $out" >&2
+      fi
       jq -nc --arg a "$addr" --arg n "$name" --arg t "$tab" '{address: $a, name: $n, tab: $t}'
+      ;;
+    rex)
+      [ -z "$(rex_block_of "$name")" ] || die "spawn: a Rex pane is already labelled $name"
+      out=$(rex window new "$tab_label" -c "$cwd" --focus=false --json)
+      block=$(printf '%s' "$out" | jq -r '.block_ids[0] // empty')
+      win=$(printf '%s' "$out" | jq -r '.window_id // empty')
+      [ -n "$block" ] || die "spawn: rex window new gave no block: $out"
+      rex block rename "$block" "$name" >/dev/null
+      # The worker runs in a shell, so the tab survives Claude exiting and can be resumed in place.
+      # A brief is passed as a path: typed text would submit at its first newline.
+      if [ -n "$resume" ]; then line="claude --resume $resume"
+      else
+        dir="${XDG_STATE_HOME:-$HOME/.local/state}/orch/briefs"
+        mkdir -p "$dir"
+        kept="$dir/$name-$(date +%Y%m%d%H%M%S).md"
+        cp "$brief" "$kept"
+        line="claude 'Your brief is in $kept. Read it and follow it.'"
+      fi
+      rex send -b "$block" "$line" >/dev/null
+      rex send-key -b "$block" enter >/dev/null
+      # Until Claude is in the foreground, a wait would take the shell for an exited worker.
+      i=0
+      while [ $i -lt 20 ]; do
+        case $(rex_foreground "$block") in *claude*) break ;; esac
+        sleep "$POLL"; i=$((i + 1))
+      done
+      [ $i -lt 20 ] || echo "orch: spawn: claude did not start in $block; read its pane" >&2
+      jq -nc --arg b "$block" --arg n "$name" --arg w "$win" '{block: $b, name: $n, window: $w}'
       ;;
     tui)
       out=$(herdr tab create --workspace "$HERDR_WORKSPACE_ID" --cwd "$cwd" --label "$tab_label" --no-focus)
@@ -236,6 +334,18 @@ cmd_send() {
       done
       ;;
     tui) herdr agent prompt "$1" "$2" >/dev/null ;;
+    rex)
+      b=$(rex_need_block "$1")
+      case $(rex_state "$b") in blocked*) die "$1 is blocked on a dialog; read its pane first" ;; esac
+      # A newline in typed text would submit early; send one line.
+      rex send -b "$b" "$(printf '%s' "$2" | tr '\n' ' ')" >/dev/null
+      rex send-key -b "$b" enter >/dev/null
+      i=0
+      while [ $i -lt 15 ]; do
+        [ "$(rex_state "$b")" = working ] && break
+        sleep "$POLL"; i=$((i + 1))
+      done
+      ;;
   esac
   echo "sent"
 }
@@ -289,10 +399,35 @@ cmd_wait() {
         status=$(printf '%s\n' "$text" | last_status)
         if [ -n "$status" ]; then emit "$name" settled "$state" "$status"; return; fi
         ;;
+      rex)
+        b=$(rex_block_of "$name")
+        if [ -z "$b" ]; then emit "$name" exited "" ""; return; fi
+        state=$(rex_state "$b")
+        case $state in
+          working) sleep "$POLL"; continue ;;
+          blocked*) emit "$name" blocked "$state" "$(rex_tail "$b" 40 | last_status)"; return ;;
+        esac
+        case $(rex_foreground "$b") in
+          *fish | *zsh | *bash | *sh) emit "$name" exited "$state" "$(rex_tail "$b" 80 | last_status)"; return ;;
+        esac
+        status=$(rex_tail "$b" 80 | last_status)
+        if [ -n "$status" ]; then emit "$name" settled "$state" "$status"; return; fi
+        ;;
     esac
     # Quiet without a STATUS: usually waiting on its own subagents. Keep waiting.
     sleep "$POLL"; sleep "$POLL"
   done
+}
+
+cmd_read() {
+  need_env
+  [ -n "${1:-}" ] || die "usage: orch read <name> [lines]"
+  n="${2:-60}"
+  case $ENV in
+    herdr-app) hc read "$1" --lines "$n" ;;
+    tui) herdr agent read "$1" --source recent-unwrapped --lines "$n" ;;
+    rex) rex_tail "$(rex_need_block "$1")" "$n" ;;
+  esac
 }
 
 cmd_doctor() {
@@ -308,7 +443,11 @@ cmd_doctor() {
       for c in hc herdr-app python3; do if command -v $c >/dev/null 2>&1; then ok $c; else miss $c; fi; done ;;
     tui)
       if command -v herdr >/dev/null 2>&1; then ok herdr; else miss herdr; fi ;;
-    none) miss "herdr or herdr-app session (run inside a herdr tab)" ;;
+    rex)
+      if command -v rex >/dev/null 2>&1; then ok rex; else miss rex; fi
+      echo "ok       hooks (not needed in Rex)"
+      return $bad ;;
+    none) miss "herdr, herdr-app or Rex session (run inside a herdr or Rex tab)" ;;
   esac
   hooks=$(jq -r '[.hooks // {} | to_entries[] | .key as $e | .value[].hooks[]?.command | "\($e) \(.)"] | .[]' "$settings" 2>/dev/null || true)
   check() { if printf '%s\n' "$hooks" | grep -q "^$1 .*$2"; then ok "$1 hook $2"; else miss "$1 hook $2 (run scripts/install-hooks)"; fi; }
@@ -329,6 +468,7 @@ case $cmd in
   spawn) cmd_spawn "$@" ;;
   send) cmd_send "$@" ;;
   wait) cmd_wait "$@" ;;
+  read) cmd_read "$@" ;;
   doctor) cmd_doctor ;;
   slug) printf '%s\n' "$(slug "${1:-}")" ;;
   -h | --help | help | "") usage ;;

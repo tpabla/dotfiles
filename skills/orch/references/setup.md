@@ -1,13 +1,14 @@
 # Setup
 
-Everything `/orch` depends on, and enough detail to rebuild any piece.
+Everything `/orch` depends on, and enough detail to rebuild any piece. Rex needs none of the hooks below: it reports agent state and resume commands itself.
 
 ## Requirements
 
 - **Claude Code**, with this folder at `~/.claude/skills/orch`. A symlink is fine.
 - **A front end:**
   - the **herdr TUI** (`herdr` CLI), or
-  - **herdr-app**, which brings `herdr-app` and `hc` (herdr-core).
+  - **herdr-app**, which brings `herdr-app` and `hc` (herdr-core), or
+  - **Rex** (`rex` CLI). In Rex, `orch` uses only `rex`, never `hc` or `herdr-app`.
 - **jq**, used by every script.
 - **python3**, needed only by the worker hook in herdr-app.
 - **Optional:** `gh` for checking CI and PRs, and a skill that makes pages for questions to the user (for example show-in-browser, visual-explainer or explain).
@@ -40,11 +41,11 @@ Runs on start, resume, `/clear`, compaction and fork. It skips subagents, which 
 - TUI: `herdr (current; ...): herdr TUI. workspace=… tab=… pane=… session=…`
 - herdr-app: `herdr (current; ...): herdr-app. terminal=… space=… tab=… orch=… session=…`
 
-In herdr-app it also runs `hc label "$HC_TERMINAL_ID" claude.session=<session_id>`. That label is how a restart finds the session to resume. Outside herdr it prints nothing.
+In herdr-app it also runs `hc label "$HC_TERMINAL_ID" claude.session=<session_id>`. That label is how a restart finds the session to resume. In Rex it prints `herdr (current; ...): Rex. block=… session=…` with the rule to drive tabs and workers with `rex`, never `hc`, and labels nothing. Outside herdr and Rex it prints nothing.
 
 ### hooks/orch-worker-activity.sh (worker sessions in herdr-app)
 
-Does nothing unless the terminal has the labels `orch.role=worker` and `orch=<project>`. It also skips subagents.
+Does nothing in Rex (`REX_BLOCK` set), and nothing unless the terminal has the labels `orch.role=worker` and `orch=<project>`. It also skips subagents.
 - `prompt`: someone typed into the worker. It sets `orch.status=working - new input: <first 80 characters>` and flips a `needs-you:` tab back to `work:`.
 - `stop`: the turn ended. It waits 3 seconds for the transcript to flush, finds the last `STATUS: <state> - <text>` line in the final assistant messages, and copies it into `orch.status`.
 
@@ -61,7 +62,7 @@ Does nothing unless the terminal has the labels `orch.role=worker` and `orch=<pr
 | `claude.session` | every Claude terminal | herdr-context.sh | session id for `--resume` |
 | `herdr.space`, `herdr.tab` | app terminals | herdr-app (and `orch spawn`) | where the terminal is shown |
 
-The TUI has no labels, so tab names (`work:`, `review:` and so on) carry the state there.
+The TUI and Rex have no labels, so tab names (`work:`, `review:` and so on) carry the state there. In Rex the worker's pane is also labelled with the worker's name.
 
 ## Overview panel (optional)
 
@@ -69,4 +70,4 @@ An overview panel can draw the orchestrator, its workers, their sub-agents and t
 
 ## Tests
 
-`sh test/orch.test.sh` runs `orch` and `install-hooks` against fake `hc`, `herdr-app` and `herdr` binaries, which it puts first on PATH. It needs `jq` and `git`. Add a test there when you change a script.
+`sh test/orch.test.sh` runs `orch` and `install-hooks` against fake `hc`, `herdr-app`, `herdr` and `rex` binaries, which it puts first on PATH, and unsets `REX_BLOCK` and the herdr variables so nothing reaches the real front end. It needs `jq` and `git`. Add a test there when you change a script.

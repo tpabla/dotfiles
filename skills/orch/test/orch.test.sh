@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests for scripts/orch and scripts/install-hooks against fake hc, herdr-app and herdr.
+# Tests for scripts/orch and scripts/install-hooks against fake hc, herdr-app, herdr and rex.
 # Run: sh test/orch.test.sh
 set -u
 
@@ -21,6 +21,7 @@ for a in "$@"; do
   case $a in --*) break ;; esac
   key="${key}_$a"
 done
+key=$(printf '%s' "$key" | tr '/ ' '__')
 n=$(cat "$FAKE/count-$key" 2>/dev/null || echo 0); n=$((n + 1)); echo $n >"$FAKE/count-$key"
 if [ -f "$FAKE/$key.$n.json" ]; then cat "$FAKE/$key.$n.json"
 elif [ -f "$FAKE/$key.json" ]; then cat "$FAKE/$key.json"
@@ -30,9 +31,9 @@ else
 fi
 EOF
   chmod +x "$FAKE/bin/fake"
-  for c in hc herdr-app herdr; do ln -s fake "$FAKE/bin/$c"; done
+  for c in hc herdr-app herdr rex; do ln -s fake "$FAKE/bin/$c"; done
   export FAKE PATH="$FAKE/bin:$PATH" ORCH_POLL=0
-  unset HERDR_ENV HERDR_PANE_ID HERDR_TAB_ID HERDR_WORKSPACE_ID HC_TERMINAL_ID
+  unset HERDR_ENV HERDR_PANE_ID HERDR_TAB_ID HERDR_WORKSPACE_ID HC_TERMINAL_ID REX_BLOCK
 }
 
 fixture() { cat >"$FAKE/$1.json"; }
@@ -57,6 +58,22 @@ tui_env() {
 EOF
 }
 
+# A Rex pane that also inherited HC_TERMINAL_ID: everything must still go through rex.
+rex_env() {
+  export REX_BLOCK=block:me HC_TERMINAL_ID=t1 XDG_STATE_HOME="$FAKE/state"
+  fixture rex_block_inspect_block:me <<'EOF'
+{"session_id":"session:s1","block":{"block_id":"block:me","window_id":"window:me"}}
+EOF
+  fixture rex_session_inspect <<'EOF'
+{"session_id":"session:s1","label":"Gave Me Cookie"}
+EOF
+  fixture rex_block_ls <<'EOF'
+{"blocks":[{"block_id":"block:me","label":"shell"},{"block_id":"block:w1","label":"w"}]}
+EOF
+}
+
+no_hc() { lacks "$(log)" "hc " && lacks "$(log)" "herdr-app "; }
+
 eq() { if [ "$1" = "$2" ]; then return 0; fi; echo "    expected: $2"; echo "    actual:   $1"; return 1; }
 has() { if printf '%s' "$1" | grep -qF -- "$2"; then return 0; fi; echo "    missing: $2"; echo "    in: $1"; return 1; }
 lacks() { if printf '%s' "$1" | grep -qF -- "$2"; then echo "    unexpected: $2"; return 1; fi; return 0; }
@@ -80,7 +97,12 @@ test_slug() {
 test_env_detection() {
   eq "$("$ORCH" env)" "none" &&
   eq "$(HC_TERMINAL_ID=t1 "$ORCH" env)" "herdr-app" &&
-  eq "$(HERDR_ENV=1 HERDR_PANE_ID=w1:p1 "$ORCH" env)" "tui"
+  eq "$(HERDR_ENV=1 HERDR_PANE_ID=w1:p1 "$ORCH" env)" "tui" &&
+  eq "$(REX_BLOCK=block:me "$ORCH" env)" "rex"
+}
+
+test_env_prefers_rex_over_an_inherited_hc_terminal() {
+  eq "$(REX_BLOCK=block:me HC_TERMINAL_ID=t1 "$ORCH" env)" "rex"
 }
 
 # project ------------------------------------------------------------------------
@@ -236,6 +258,22 @@ EOF
   has "$(log)" "hc run --bg --json --keep --outlive-parent --name fix-a --parent t1 --label orch=p --label orch.role=worker --label orch.item=FRT-1 --label herdr.space=sp1 --cwd $FAKE -- claude Do the thing." &&
   has "$(log)" "herdr-app do terminal.keep --terminal t2" &&
   has "$(log)" "herdr-app do tab.rename --id tb2 --name work: FRT-1"
+}
+
+test_spawn_app_switches_back_to_the_orchestrator_tab() {
+  app_env
+  fixture hc_get_t1 <<'EOF'
+{"address":"t1","labels":{"herdr.space":"sp1","herdr.tab":"tb1","orch":"p"}}
+EOF
+  fixture hc_run <<'EOF'
+{"address":"t2"}
+EOF
+  printf 'Do it.' >brief.md
+  "$ORCH" spawn --name fix-a --cwd "$FAKE" --item A --tab "work: A" --brief-file brief.md >/dev/null &&
+  has "$(log)" "herdr-app do tab.select --id tb1" &&
+  keep_line=$(log | grep -n 'terminal.keep' | cut -d: -f1) &&
+  select_line=$(log | grep -n 'tab.select' | cut -d: -f1) &&
+  [ "$select_line" -gt "$keep_line" ]
 }
 
 test_spawn_app_resume_passes_the_session() {
@@ -408,6 +446,192 @@ EOF
 {"result":{"text":"STATUS: working - old turn\nmore output\nSTATUS: ready-for-review - PR #3 green\n> "}}
 EOF
   eq "$("$ORCH" wait w 30 | jq -r .result,.status | tr '\n' '|')" "settled|ready-for-review - PR #3 green|"
+}
+
+# Rex ----------------------------------------------------------------------------
+
+test_project_from_rex_session_label() {
+  rex_env
+  eq "$("$ORCH" project)" "gave-me-cookie" && no_hc
+}
+
+test_claim_rex_renames_own_tab_and_never_calls_hc() {
+  rex_env
+  eq "$("$ORCH" claim)" "gave-me-cookie" &&
+  has "$(log)" "rex window rename window:me gave-me-cookie orchestrator" &&
+  lacks "$(log)" "session rename" && no_hc
+}
+
+test_claim_rex_with_a_different_name_renames_the_session() {
+  rex_env
+  eq "$("$ORCH" claim "Billing")" "billing" &&
+  has "$(log)" "rex session rename session:s1 Billing" &&
+  has "$(log)" "rex window rename window:me billing orchestrator"
+}
+
+test_spawn_rex_opens_a_tab_labels_the_pane_and_starts_claude_on_the_brief() {
+  rex_env
+  fixture "rex_window_new_work:_A_-c_$(printf '%s' "$FAKE" | tr '/ ' '__')" <<'EOF'
+{"window_id":"window:w9","block_ids":["block:w9"]}
+EOF
+  fixture rex_block_call_process_-b_block:w9.1 <<'EOF'
+{"foreground":{"argv0":"-fish"}}
+EOF
+  fixture rex_block_call_process_-b_block:w9.2 <<'EOF'
+{"foreground":{"argv0":"claude"}}
+EOF
+  printf 'Do the thing.\nCarefully.' >brief.md
+  out=$("$ORCH" spawn --name fix-a --cwd "$FAKE" --item A --tab "work: A" --brief-file brief.md)
+  kept=$(ls "$FAKE"/state/orch/briefs/fix-a-*.md)
+  eq "$out" '{"block":"block:w9","name":"fix-a","window":"window:w9"}' &&
+  has "$(log)" "rex window new work: A -c $FAKE --focus=false --json" &&
+  has "$(log)" "rex block rename block:w9 fix-a" &&
+  has "$(log)" "rex send -b block:w9 claude 'Your brief is in $kept. Read it and follow it.'" &&
+  has "$(log)" "rex send-key -b block:w9 enter" &&
+  eq "$(cat "$kept")" "$(cat brief.md)" &&
+  eq "$(cat "$FAKE/count-rex_block_call_process_-b_block:w9")" "2" &&
+  no_hc
+}
+
+test_spawn_rex_resume_types_the_resume_command() {
+  rex_env
+  fixture "rex_window_new_work:_A_-c_$(printf '%s' "$FAKE" | tr '/ ' '__')" <<'EOF'
+{"window_id":"window:w9","block_ids":["block:w9"]}
+EOF
+  fixture rex_block_call_process_-b_block:w9 <<'EOF'
+{"foreground":{"argv0":"claude"}}
+EOF
+  "$ORCH" spawn --name fix-a --cwd "$FAKE" --item A --tab "work: A" --resume s-1 >/dev/null &&
+  has "$(log)" "rex send -b block:w9 claude --resume s-1" && no_hc
+}
+
+test_spawn_rex_refuses_a_name_already_in_use() {
+  rex_env
+  printf 'x' >b.md
+  ! "$ORCH" spawn --name w --cwd "$FAKE" --item A --tab "work: A" --brief-file b.md 2>/dev/null &&
+  lacks "$(log)" "window new"
+}
+
+test_send_rex_types_one_line_and_returns_once_working() {
+  rex_env
+  fixture rex_block_call_program_status_-b_block:w1.1 <<'EOF'
+{"records":[{"state":"idle","updated_at":"2026-01-01T00:00:00Z"}]}
+EOF
+  fixture rex_block_call_program_status_-b_block:w1.2 <<'EOF'
+{"records":[{"state":"idle","updated_at":"2026-01-01T00:00:00Z"}]}
+EOF
+  fixture rex_block_call_program_status_-b_block:w1.3 <<'EOF'
+{"records":[{"state":"working","updated_at":"2026-01-01T00:00:01Z"},{"id":"task","state":"idle","updated_at":"2026-01-01T00:00:02Z"}]}
+EOF
+  eq "$("$ORCH" send w "line one
+line two")" "sent" &&
+  has "$(log)" "rex send -b block:w1 line one line two" &&
+  has "$(log)" "rex send-key -b block:w1 enter" &&
+  eq "$(cat "$FAKE/count-rex_block_call_program_status_-b_block:w1")" "3" && no_hc
+}
+
+test_send_rex_refuses_while_a_dialog_is_open() {
+  rex_env
+  fixture rex_block_call_program_status_-b_block:w1 <<'EOF'
+{"records":[{"state":"blocked","kind":"permission","updated_at":"2026-01-01T00:00:00Z"}]}
+EOF
+  ! "$ORCH" send w "go" 2>/dev/null && lacks "$(log)" "rex send -b"
+}
+
+test_wait_rex_settles_on_the_status_line_once_idle() {
+  rex_env
+  fixture rex_block_call_program_status_-b_block:w1.1 <<'EOF'
+{"records":[{"state":"working","updated_at":"2026-01-01T00:00:00Z"}]}
+EOF
+  fixture rex_block_call_program_status_-b_block:w1.2 <<'EOF'
+{"records":[{"state":"idle","updated_at":"2026-01-01T00:00:05Z"}]}
+EOF
+  fixture rex_block_call_process_-b_block:w1 <<'EOF'
+{"foreground":{"argv0":"claude"}}
+EOF
+  fixture rex_capture_-b_block:w1 <<'EOF'
+STATUS: working - old turn
+more output
+STATUS: ready-for-review - PR #12 is green
+EOF
+  eq "$("$ORCH" wait w 30)" '{"name":"w","result":"settled","state":"idle","status":"ready-for-review - PR #12 is green"}' && no_hc
+}
+
+test_wait_rex_reports_blocked_with_its_kind() {
+  rex_env
+  fixture rex_block_call_program_status_-b_block:w1 <<'EOF'
+{"records":[{"state":"blocked","kind":"auth","updated_at":"2026-01-01T00:00:00Z"}]}
+EOF
+  eq "$("$ORCH" wait w 30 | jq -r .result,.state | tr '\n' '|')" "blocked|blocked auth|"
+}
+
+test_wait_rex_reports_exited_when_claude_has_left_the_pane() {
+  rex_env
+  fixture rex_block_call_program_status_-b_block:w1 <<'EOF'
+{"records":[]}
+EOF
+  fixture rex_block_call_process_-b_block:w1 <<'EOF'
+{"foreground":{"argv0":"-fish"}}
+EOF
+  eq "$("$ORCH" wait w 30 | jq -r .result)" "exited"
+}
+
+test_wait_rex_reports_exited_when_the_pane_is_gone() {
+  rex_env
+  fixture rex_block_ls <<'EOF'
+{"blocks":[{"block_id":"block:me","label":"shell"}]}
+EOF
+  eq "$("$ORCH" wait w 30 | jq -r .result)" "exited"
+}
+
+test_workers_rex_lists_panes_in_state_tabs() {
+  rex_env
+  fixture rex_window_ls <<'EOF'
+{"windows":[
+ {"window_id":"window:me","label":"gave-me-cookie orchestrator","layers":[{"blocks":[{"block_id":"block:me","label":"shell"}]}]},
+ {"window_id":"window:w2","label":"review: FRT-2 #12","layers":[{"blocks":[{"block_id":"block:w2","label":"fix-b"}]}]},
+ {"window_id":"window:n","label":"notes","layers":[{"blocks":[{"block_id":"block:n","label":"scratch"}]}]}]}
+EOF
+  fixture rex_block_call_program_status_-b_block:w2 <<'EOF'
+{"records":[{"state":"idle","updated_at":"2026-01-01T00:00:00Z"}]}
+EOF
+  fixture rex_capture_-b_block:w2 <<'EOF'
+STATUS: ready-for-review - PR #12 is green
+EOF
+  fixture rex_block_call_program_resume_records_-b_block:w2 <<'EOF'
+{"records":[{"program":"claude","command":["claude","--resume","abc-1"]}]}
+EOF
+  out=$("$ORCH" workers)
+  eq "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" "1" &&
+  eq "$(printf '%s' "$out" | jq -r '[.name,.item,.tab,.state,.status,.session] | join("|")')" "fix-b|FRT-2|review: FRT-2 #12|idle|ready-for-review - PR #12 is green|abc-1" &&
+  no_hc
+}
+
+test_read_rex_prints_the_pane_tail() {
+  rex_env
+  printf 'a\nb\nc\n' | fixture rex_capture_-b_block:w1
+  eq "$("$ORCH" read w 2)" "b
+c" && no_hc
+}
+
+test_doctor_rex_needs_no_hooks() {
+  rex_env
+  export ORCH_SETTINGS="$FAKE/settings.json"
+  echo '{}' >"$ORCH_SETTINGS"
+  out=$("$ORCH" doctor) && has "$out" "env      rex" && has "$out" "ok       rex"
+}
+
+test_context_hook_in_rex_says_rex_and_never_labels_hc() {
+  export REX_BLOCK=block:me HC_TERMINAL_ID=t1
+  out=$(printf '%s' '{"session_id":"s-9"}' | sh "$ROOT/hooks/herdr-context.sh")
+  has "$out" "Rex. block=block:me session=s-9" &&
+  has "$out" "never hc or herdr-app" && no_hc
+}
+
+test_worker_hook_does_nothing_in_rex() {
+  export REX_BLOCK=block:me HC_TERMINAL_ID=t1
+  printf '%s' '{"prompt":"go"}' | sh "$ROOT/hooks/orch-worker-activity.sh" prompt &&
+  no_hc
 }
 
 # doctor and install-hooks -------------------------------------------------------

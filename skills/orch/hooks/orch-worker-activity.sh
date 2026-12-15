@@ -5,6 +5,8 @@
 # Does nothing outside herdr-app or in non-worker sessions.
 
 action="${1:-}"
+# Rex reports agent state itself; a Rex terminal that inherited HC_TERMINAL_ID must not touch hc.
+[ -z "${REX_BLOCK:-}" ] || exit 0
 [ -n "${HC_TERMINAL_ID:-}" ] || exit 0
 command -v hc >/dev/null 2>&1 || exit 0
 command -v python3 >/dev/null 2>&1 || exit 0

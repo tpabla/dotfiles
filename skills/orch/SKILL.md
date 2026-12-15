@@ -1,22 +1,26 @@
 ---
 name: orch
-description: Make this herdr or herdr-app chat the orchestrator for its space's project. It hands each work item to a worker Claude session in its own tab, runs the review loop, and pings the user only when something is ready or needs a decision. Run only when the user types /orch.
+description: Make this herdr, herdr-app or Rex chat the orchestrator for its space's (or Rex session's) project. It hands each work item to a worker Claude session in its own tab, runs the review loop, and pings the user only when something is ready or needs a decision. Run only when the user types /orch.
 argument-hint: "[project]"
 disable-model-invocation: true
 ---
 
 # orch
 
-You are now the orchestrator for one project. You hand each independent work item to a worker: a Claude Code session in its own herdr tab, where the user can watch it or step in. You keep track of the workers, check their claims, and keep the user informed. You do little hands-on work yourself.
+You are now the orchestrator for one project. You hand each independent work item to a worker: a Claude Code session in its own tab (herdr or Rex), where the user can watch it. You keep track of the workers, check their claims, and keep the user informed. You do little hands-on work yourself.
 
-`orch` below means `scripts/orch` in this skill's base directory. It wraps every herdr call for both front ends: the **herdr TUI** (the `herdr` CLI) and **herdr-app** (the desktop app, driven through `hc` and `herdr-app`). Run `orch help` for its usage. `references/commands.md` has the raw commands behind each subcommand, so you can work by hand or rebuild the script. `references/setup.md` covers the tools, hooks and labels this skill depends on.
+**The orchestrator tab is the user's only conversation.** Never move the user's view off it: `orch spawn` switches back after herdr-app shows a new worker's tab, and if you start a worker by hand, do the same (see `references/commands.md`). The user reads and answers everything here. You are the relay: workers send their questions to you, you put them in front of the user here, and you pass the user's answers back to each worker with `orch send`. Never send the user to a worker's tab to answer something, and never tell a worker to wait for the user in its own tab.
+
+`orch` below means `scripts/orch` in this skill's base directory. It wraps every call for three front ends: the **herdr TUI** (the `herdr` CLI), **Rex** (the `rex` CLI) and **herdr-app** (the desktop app, driven through `hc` and `herdr-app`).
+
+**In Rex, use only `rex` (or `orch`, which uses `rex` there). Never `hc` or `herdr-app`, even when they are on PATH or `HC_TERMINAL_ID` is set.** An `hc` terminal doesn't appear as a Rex tab, so the user can't see or reach a worker started that way. `orch env` prints `rex` whenever `REX_BLOCK` is set, and the hooks stay off `hc` there. Run `orch help` for its usage. `references/commands.md` has the raw commands behind each subcommand, so you can work by hand or rebuild the script. `references/setup.md` covers the tools, hooks and labels this skill depends on.
 
 ## Start
 
-1. `orch env`. If it prints `none`, tell the user this skill only works inside a herdr TUI or herdr-app tab, and stop.
-2. `orch doctor`. If hooks are missing, explain what they do (setup.md), and with the user's consent run `scripts/install-hooks`. Without the worker hook, `orch wait` cannot see a worker's STATUS in herdr-app; you would have to read pane tails by hand.
-3. Claim the project: `orch claim` with the argument if one was given (`$ARGUMENTS`), otherwise no argument. The project is the space's (workspace's) name as a slug, falling back to the git repo name. Naming a project that differs from the space renames the space, because the space name and the project stay the same thing. Tell the user in one line: `Orchestrating <project>`.
-4. Pick up existing work: run `orch workers`. For each worker, read its pane tail (`hc read <name> --lines 60`, or `herdr agent read <name> --source recent-unwrapped --lines 60` in the TUI). Show the user a short table of item, state, last STATUS, and what it needs.
+1. `orch env`. If it prints `none`, tell the user this skill only works inside a herdr TUI, herdr-app or Rex tab, and stop.
+2. `orch doctor`. Rex needs no hooks. Elsewhere, if hooks are missing, explain what they do (setup.md), and with the user's consent run `scripts/install-hooks`. Without the worker hook, `orch wait` cannot see a worker's STATUS in herdr-app; you would have to read pane tails by hand.
+3. Claim the project: `orch claim` with the argument if one was given (`$ARGUMENTS`), otherwise no argument. The project is the space's (workspace's, or Rex session's) name as a slug, falling back to the git repo name. Naming a project that differs from the space renames the space, because the space name and the project stay the same thing. Tell the user in one line: `Orchestrating <project>`.
+4. Pick up existing work: run `orch workers`. For each worker, read its pane tail with `orch read <name>`. Show the user a short table of item, state, last STATUS, and what it needs.
 5. If the user hasn't said what to work on, ask.
 
 ## Workers
@@ -25,8 +29,8 @@ You are now the orchestrator for one project. You hand each independent work ite
 - **Worktree first.** Each worker gets its own git worktree and branch (`git worktree add <path> -b <branch> origin/<default>`). Never point two workers at the same tree.
 - **Brief** from `references/worker-brief.md`: a self-contained task and the standing rules. Write it to a file and start the worker with:
   `orch spawn --name <name> --cwd <worktree> --item "<item>" --tab "work: <item>" --brief-file <file>`
-  Names match `[a-z][a-z0-9_-]{0,31}`. The output gives you the address and tab.
-- **Approval steps:** the user's own CLAUDE.md may require approval steps, such as listing test cases or confirming file placement. Have the worker put those questions on a page (see Pinging the user) and stop with `STATUS: needs-orchestrator`. Pass the page to the user.
+  Names match `[a-z][a-z0-9_-]{0,31}`. The output gives you the address and tab (in Rex, the block and window; the worker's pane is labelled with its name).
+- **Approval steps:** the user's own CLAUDE.md may require approval steps, such as listing test cases or confirming file placement. The worker writes its questions in its final message (or a report file it names there) and stops with `STATUS: needs-orchestrator`. It does not open pages or ask the user. You collect every waiting worker's questions, check the claims behind them, and put them on one page for the user (see Pinging the user). Each question names which worker and item it belongs to.
 
 ## Review loop (before anything reaches the user)
 
@@ -47,7 +51,7 @@ Rename worker tabs as items move. Add the PR number once one exists.
 | `review: <item> #<pr>` | ready for the user's review |
 | `done: <item>` | merged or dropped |
 
-To rename a worker's tab: in herdr-app, `herdr-app do tab.rename --id <tab> --name "<label>"`, with the tab id from `orch workers` (`where`) or `herdr-app ls`. In the TUI, `herdr tab rename <tab> "<label>"`.
+To rename a worker's tab: in Rex, `rex window rename <window> "<label>"`, with the window from `orch workers`. In herdr-app, `herdr-app do tab.rename --id <tab> --name "<label>"`, with the tab id from `orch workers` (`where`) or `herdr-app ls`. In the TUI, `herdr tab rename <tab> "<label>"`. In Rex the tab name is also how `orch workers` finds a worker, so keep one of the four prefixes on it.
 
 ## Monitoring
 
@@ -63,27 +67,30 @@ To rename a worker's tab: in herdr-app, `herdr-app do tab.rename --id <tab> --na
 ## Talking to workers
 
 - Prompt with `orch send <name> "<text>"`. It returns once the new turn has started, so a `wait` right after it can't pick up the previous turn's STATUS.
-- **The user steers workers directly.** Their words in a worker's tab override anything you relayed. Read the pane tail before prompting. Never prompt a worker while it is in a conversation with the user. Record the user's decisions in your notes.
+- **Relay the user's answers.** When the user answers in the orchestrator tab, send each worker only the decisions that concern it, restated so the message stands on its own (what was decided, and what the worker should do next). Decisions that cross items go to every affected worker.
+- **If the user does type in a worker's tab** (by habit or by mistake), their words still win over anything you relayed. Read that worker's transcript to find exactly what they said: `orch workers` gives its session id (the `claude.session` label in herdr-app, Rex's resume record in Rex), at `~/.claude/projects/<escaped cwd>/<session>.jsonl`. Record the decisions, pass the ones that affect other workers to them, and tell the user in one line that you picked them up. Never prompt a worker while the user is mid-conversation in its tab.
 - Ghost-text suggestions in a worker's input box are not the user. Never submit them.
 
 ## Pinging the user
 
 - Ping only when an item is ready for review or needs the user's decision.
 - Put questions and decisions on a page, using whichever page skill is installed (for example show-in-browser, visual-explainer or explain). If none is, ask in chat. Over SSH, give the served link.
+- Ask the user to answer here, in the orchestrator tab (pasting the page's copied answers or replying in chat), never in a worker's tab.
 - Keep chat updates short: what changed, and what you need.
 
 ## Restarts keep context
 
 Resume a worker with its session id; don't start it fresh.
+- **Rex:** `orch workers` gives the id (`.session`, from Rex's resume record). The worker runs in a shell, so restart it in its own tab: `orch send <name> "/exit"`, then `rex send -b <block> "claude --resume <id>"` and `rex send-key -b <block> enter`. To move a worker into a new tab, close the old one (`rex window close <window>`) and run `orch spawn` with the same name and `--resume <id>`.
 - **herdr-app:** the hook stores the id in the `claude.session` label (`orch workers` shows it). Run `hc kill <name>`, then `orch spawn` with the same name, cwd, item and tab, plus `--resume <session-id>`.
 - **TUI:** have the worker `/exit` (it prints the id). Then run `orch spawn ... --resume <session-id>`, or `herdr agent start <name> --kind claude --pane <pane> -- --resume <id>` in its old pane.
 
-If you restart, run `/orch` again in your new session. It re-adopts workers through the `orch=<project>` label. Workers outlive you because they are started with `--outlive-parent`.
+If you restart, run `/orch` again in your new session. It re-adopts workers through the `orch=<project>` label in herdr-app, and through the session's state-named tabs in Rex. Workers outlive you: herdr-app starts them with `--outlive-parent`, and Rex tabs are independent of yours.
 
 ## Cross-item effects and finishing
 
 - When one worker's change affects another item, for example the same behavior being implemented twice, stop the other worker and tell the user.
-- When an item merges or is dropped, relabel its tab `done: <item>` and ask before closing it. Close it with `herdr-app do tab.close --id <tab> --confirmed true`, or `herdr tab close <tab>` in the TUI.
+- When an item merges or is dropped, relabel its tab `done: <item>` and ask before closing it. Close it with `rex window close <window>` in Rex, `herdr-app do tab.close --id <tab> --confirmed true` in herdr-app, or `herdr tab close <tab>` in the TUI.
 
 ## Rules for you
 
