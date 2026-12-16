@@ -84,10 +84,6 @@ return {
           rust = "html",
         },
       },
-
-            on_attach = function(_, bufnr)
-                require("tailwindcss-colors").buf_attach(bufnr)
-            end,
         }
 
         -- Here is where you configure the autocompletion settings.
