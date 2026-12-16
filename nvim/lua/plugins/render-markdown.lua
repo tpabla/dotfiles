@@ -459,6 +459,15 @@ return {
             -- built in memory (e.g. todo-ai slides) would never get diagrams
             require("snacks.image").setup()
             Snacks.image.terminal.size = with_pixel_size(Snacks.image.terminal.size)
+            -- Rex runs libghostty, so it handles kitty graphics and unicode
+            -- placeholders, but snacks only knows kitty/ghostty/wezterm by name.
+            table.insert(Snacks.image.terminal.envs(), {
+                name = "rex",
+                terminal = "rex",
+                env = { TERM_PROGRAM = "^rex$" },
+                supported = true,
+                placeholders = true,
+            })
             -- A herdr-app terminal may be shown by a Herdr on another machine,
             -- which can't read image files from this disk: send the data itself.
             if vim.env.HC_TERMINAL_ID then Snacks.image.terminal.env().remote = true end
