@@ -255,7 +255,7 @@ EOF
   printf 'Do the thing.\nCarefully.' >brief.md
   out=$("$ORCH" spawn --name fix-a --cwd "$FAKE" --item "FRT-1" --tab "work: FRT-1" --brief-file brief.md)
   eq "$out" '{"address":"t2","name":"fix-a","tab":"tb2"}' &&
-  has "$(log)" "hc run --bg --json --keep --outlive-parent --name fix-a --parent t1 --label orch=p --label orch.role=worker --label orch.item=FRT-1 --label herdr.space=sp1 --cwd $FAKE -- claude Do the thing." &&
+  has "$(log)" "hc run --bg --json --keep --outlive-parent --name fix-a --parent t1 --label orch=p --label orch.role=worker --label orch.item=FRT-1 --label herdr.space=sp1 --cwd $FAKE -- claude --model opus Do the thing." &&
   has "$(log)" "herdr-app do terminal.keep --terminal t2" &&
   has "$(log)" "herdr-app do tab.rename --id tb2 --name work: FRT-1"
 }
@@ -285,7 +285,7 @@ EOF
 {"address":"t2"}
 EOF
   "$ORCH" spawn --name fix-a --cwd "$FAKE" --item A --tab "work: A" --resume abc-123 >/dev/null &&
-  has "$(log)" "-- claude --resume abc-123"
+  has "$(log)" "-- claude --model opus --resume abc-123"
 }
 
 test_spawn_app_waits_for_the_tab_to_appear() {
@@ -333,7 +333,7 @@ EOF
   out=$("$ORCH" spawn --name fix-a --cwd "$FAKE" --item A --tab "work: A" --brief-file b.md)
   eq "$out" '{"name":"fix-a","tab":"w1:t4","pane":"w1:p7"}' &&
   has "$(log)" "herdr tab create --workspace w1 --cwd $FAKE --label work: A --no-focus" &&
-  has "$(log)" "herdr agent start fix-a --kind claude --pane w1:p7" &&
+  has "$(log)" "herdr agent start fix-a --kind claude --pane w1:p7 -- --model opus" &&
   has "$(log)" "herdr agent prompt fix-a Brief text"
 }
 
@@ -343,7 +343,7 @@ test_spawn_tui_resume() {
 {"result":{"tab":{"tab_id":"w1:t4"},"root_pane":{"pane_id":"w1:p7"}}}
 EOF
   "$ORCH" spawn --name fix-a --cwd "$FAKE" --item A --tab "work: A" --resume s-1 >/dev/null &&
-  has "$(log)" "herdr agent start fix-a --kind claude --pane w1:p7 -- --resume s-1" &&
+  has "$(log)" "herdr agent start fix-a --kind claude --pane w1:p7 -- --model opus --resume s-1" &&
   lacks "$(log)" "agent prompt"
 }
 
@@ -486,7 +486,7 @@ EOF
   eq "$out" '{"block":"block:w9","name":"fix-a","window":"window:w9"}' &&
   has "$(log)" "rex window new work: A -c $FAKE --focus=false --json" &&
   has "$(log)" "rex block rename block:w9 fix-a" &&
-  has "$(log)" "rex send -b block:w9 claude 'Your brief is in $kept. Read it and follow it.'" &&
+  has "$(log)" "rex send -b block:w9 claude --model opus 'Your brief is in $kept. Read it and follow it.'" &&
   has "$(log)" "rex send-key -b block:w9 enter" &&
   eq "$(cat "$kept")" "$(cat brief.md)" &&
   eq "$(cat "$FAKE/count-rex_block_call_process_-b_block:w9")" "2" &&
@@ -502,7 +502,22 @@ EOF
 {"foreground":{"argv0":"claude"}}
 EOF
   "$ORCH" spawn --name fix-a --cwd "$FAKE" --item A --tab "work: A" --resume s-1 >/dev/null &&
-  has "$(log)" "rex send -b block:w9 claude --resume s-1" && no_hc
+  has "$(log)" "rex send -b block:w9 claude --model opus --resume s-1" && no_hc
+}
+
+test_spawn_rex_model_comes_from_the_flag_or_the_environment() {
+  rex_env
+  fixture "rex_window_new_work:_A_-c_$(printf '%s' "$FAKE" | tr '/ ' '__')" <<'EOF'
+{"window_id":"window:w9","block_ids":["block:w9"]}
+EOF
+  fixture rex_block_call_process_-b_block:w9 <<'EOF'
+{"foreground":{"argv0":"claude"}}
+EOF
+  "$ORCH" spawn --name fix-a --cwd "$FAKE" --item A --tab "work: A" --resume s-1 --model sonnet >/dev/null &&
+  has "$(log)" "rex send -b block:w9 claude --model sonnet --resume s-1" &&
+  ORCH_WORKER_MODEL=haiku "$ORCH" spawn --name fix-b --cwd "$FAKE" --item A --tab "work: A" --resume s-2 >/dev/null &&
+  has "$(log)" "rex send -b block:w9 claude --model haiku --resume s-2" &&
+  ! "$ORCH" spawn --name fix-c --cwd "$FAKE" --item A --tab "work: A" --resume s-3 --model 'a; b' 2>/dev/null
 }
 
 test_spawn_rex_refuses_a_name_already_in_use() {

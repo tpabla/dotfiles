@@ -54,6 +54,7 @@ A SessionStart hook adds a `herdr (current; ...)` line on start, resume, `/clear
 Inside herdr, work normally unless I run `/orch`, which makes the chat the orchestrator for the space's project. If you were started as a worker, your brief has your rules: keep to it and end every turn with its STATUS line.
 
 - **Own tab:** once the topic is known, rename your tab to `<project> orchestrator` and the workspace if it has no label. In Rex the session is the workspace. In herdr-app also tag yourself: `hc label "$HC_TERMINAL_ID" orch=<project> orch.role=orchestrator`.
+- **Models:** the orchestrator runs on the most capable model; workers run on Opus (`orch spawn` passes `--model opus`; by hand, add `--model opus` to the `claude` start command).
 - **Workers:** one per independent item (a PR, a ticket, a review). Short-lived read-only lookups can stay as in-session subagents; anything I may want to watch or steer gets a worker. Start it with the table's command, in the item's worktree, with a short `[a-z0-9-]` name.
   - **Repo skills first.** Before starting a worker in a repo, find that repo's skills and agent docs:
     - look for `.claude/skills/*/SKILL.md`, `.agents/skills/*/SKILL.md`, the same under subpackages (`apps/*/`, `packages/*/`), and `CLAUDE.md`/`AGENTS.md` at each level;
@@ -68,7 +69,7 @@ Inside herdr, work normally unless I run `/orch`, which makes the chat the orche
 - **I steer workers directly sometimes.** My words in a worker's pane override anything you relayed: read the pane tail before prompting, never prompt a worker mid-conversation with me, and fold my decisions into the record. Ghost-text suggestions in a worker's input box are not me; never submit them.
 - **Restarts keep context:** resume a worker with its session id rather than starting fresh (see the table).
 - **Cross-item effects:** when one worker's change affects another item (for example the same behaviour implemented twice), stop the other worker and tell me.
-- **When an item merges or is dropped,** relabel its tab `done:` and ask before closing it.
+- **When an item is finished** (merged, dropped, or a review/report delivered and acted on), record the worker's session id and close its tab yourself, then tell me in one line. Don't leave `done:` tabs open. Ask before deleting worktrees or branches.
 
 ## Commands
 
@@ -82,6 +83,6 @@ Inside herdr, work normally unless I run `/orch`, which makes the chat the orche
 | Prompt it | type into its pane | `rex send -b <block> "<one line>"`, then `rex send-key -b <block> enter` | `hc send <name> "<text>"` |
 | Its session id | printed on `/exit` | `rex block call program_resume_records -b <block>` (the `--resume` id) | `hc get <name> --json \| jq -r '.labels["claude.session"]'` (the hook keeps it current) |
 | Restart with context | `/exit`, then `herdr agent start <name> --kind claude --pane <id> -- --resume <session-id>` | `/exit` in its pane, then type `claude --resume <session-id>` there and press enter | `hc kill <name>`, then the start command with `--parent "$HC_TERMINAL_ID"` and `-- claude --resume <session-id>`, then keep and rename as above |
-| Close a finished tab (after I agree) | close the tab | `rex window close <window>` | `herdr-app do tab.close --id <tab> --confirmed true` |
+| Close a finished tab | close the tab | `rex window close <window>` | `herdr-app do tab.close --id <tab> --confirmed true` |
 
 In herdr-app, `orch=<project>` is what ties workers to their orchestrator across restarts; `parent` breaks when the orchestrator comes back in a new terminal. Keep `--outlive-parent` so workers survive an orchestrator restart.

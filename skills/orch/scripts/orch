@@ -16,7 +16,7 @@ usage: orch <command> [args]
                             differs from the space name renames the space
   sync                      follow a renamed space: relabel self and workers, rename own tab
   workers [project]         this project's workers, one JSON object per line
-  spawn --name N --cwd DIR --item ITEM --tab LABEL (--brief-file F | --resume SESSION_ID)
+  spawn --name N --cwd DIR --item ITEM --tab LABEL (--brief-file F | --resume SESSION_ID) [--model M]
                             start a worker Claude session in its own tab
   send <name> <text>        prompt a worker and return once its turn has started
   wait <name> [seconds]     wait until the worker's turn ends with a STATUS (default 1800s)
@@ -213,7 +213,7 @@ cmd_workers() {
 
 cmd_spawn() {
   need_env
-  name="" cwd="" item="" tab_label="" brief="" resume=""
+  name="" cwd="" item="" tab_label="" brief="" resume="" model=${ORCH_WORKER_MODEL:-opus}
   while [ $# -gt 0 ]; do
     case $1 in
       --name) name=$2 ;;
@@ -222,6 +222,7 @@ cmd_spawn() {
       --tab) tab_label=$2 ;;
       --brief-file) brief=$2 ;;
       --resume) resume=$2 ;;
+      --model) model=$2 ;;
       *) die "spawn: unknown option $1" ;;
     esac
     shift 2
@@ -230,6 +231,7 @@ cmd_spawn() {
   [ -d "$cwd" ] || die "spawn: --cwd $cwd is not a directory"
   [ -n "$item" ] || die "spawn: --item is required"
   [ -n "$tab_label" ] || die "spawn: --tab is required"
+  printf '%s' "$model" | grep -Eq '^[A-Za-z0-9._-]+$' || die "spawn: --model must be a model alias or id"
   if [ -n "$brief" ]; then [ -f "$brief" ] || die "spawn: no brief file $brief"
   elif [ -z "$resume" ]; then die "spawn: give --brief-file or --resume"
   fi
@@ -238,7 +240,8 @@ cmd_spawn() {
     herdr-app)
       p=$(my_label orch)
       [ -n "$p" ] || die "not an orchestrator yet; run orch claim"
-      if [ -n "$resume" ]; then set -- claude --resume "$resume"; else set -- claude "$(cat "$brief")"; fi
+      if [ -n "$resume" ]; then set -- claude --model "$model" --resume "$resume"
+      else set -- claude --model "$model" "$(cat "$brief")"; fi
       out=$(hc run --bg --json --keep --outlive-parent --name "$name" --parent "$HC_TERMINAL_ID" \
         --label "orch=$p" --label "orch.role=worker" --label "orch.item=$item" \
         --label "herdr.space=$(my_label herdr.space)" --cwd "$cwd" -- "$@")
@@ -279,13 +282,13 @@ cmd_spawn() {
       rex block rename "$block" "$name" >/dev/null
       # The worker runs in a shell, so the tab survives Claude exiting and can be resumed in place.
       # A brief is passed as a path: typed text would submit at its first newline.
-      if [ -n "$resume" ]; then line="claude --resume $resume"
+      if [ -n "$resume" ]; then line="claude --model $model --resume $resume"
       else
         dir="${XDG_STATE_HOME:-$HOME/.local/state}/orch/briefs"
         mkdir -p "$dir"
         kept="$dir/$name-$(date +%Y%m%d%H%M%S).md"
         cp "$brief" "$kept"
-        line="claude 'Your brief is in $kept. Read it and follow it.'"
+        line="claude --model $model 'Your brief is in $kept. Read it and follow it.'"
       fi
       rex send -b "$block" "$line" >/dev/null
       rex send-key -b "$block" enter >/dev/null
@@ -304,9 +307,9 @@ cmd_spawn() {
       pane=$(printf '%s' "$out" | jq -r '.result.root_pane.pane_id // empty')
       [ -n "$pane" ] || die "spawn: tab create gave no pane: $out"
       if [ -n "$resume" ]; then
-        herdr agent start "$name" --kind claude --pane "$pane" -- --resume "$resume" >/dev/null
+        herdr agent start "$name" --kind claude --pane "$pane" -- --model "$model" --resume "$resume" >/dev/null
       else
-        herdr agent start "$name" --kind claude --pane "$pane" >/dev/null
+        herdr agent start "$name" --kind claude --pane "$pane" -- --model "$model" >/dev/null
         # Sent as a prompt: a long brief on the command line can pass the terminal's line limit.
         herdr agent prompt "$name" "$(cat "$brief")" >/dev/null
       fi

@@ -25,6 +25,7 @@ You are now the orchestrator for one project. You hand each independent work ite
 
 ## Workers
 
+- **Models.** You, the orchestrator, run on the most capable model available; workers run on Opus. `orch spawn` starts each worker with `--model opus` by default. Pass `--model <alias>` (or set `ORCH_WORKER_MODEL`) only when the user asks for a different worker model. If you are not on the most capable model yourself, tell the user at the start so they can switch with `/model`; never change your own model.
 - **One worker per independent item:** a PR, a ticket, a review. Short, read-only lookups can stay as in-session subagents. Anything the user may want to watch or steer gets a worker.
 - **Worktree first.** Each worker gets its own git worktree and branch (`git worktree add <path> -b <branch> origin/<default>`). Never point two workers at the same tree.
 - **Brief** from `references/worker-brief.md`: a self-contained task and the standing rules. Write it to a file and start the worker with:
@@ -49,7 +50,7 @@ Rename worker tabs as items move. Add the PR number once one exists.
 | `work: <item>` | being worked on |
 | `needs-you: <item>` | waiting on a user decision |
 | `review: <item> #<pr>` | ready for the user's review |
-| `done: <item>` | merged or dropped |
+| `done: <item>` | finished; close the tab right away (see Cross-item effects and finishing) |
 
 To rename a worker's tab: in Rex, `rex window rename <window> "<label>"`, with the window from `orch workers`. In herdr-app, `herdr-app do tab.rename --id <tab> --name "<label>"`, with the tab id from `orch workers` (`where`) or `herdr-app ls`. In the TUI, `herdr tab rename <tab> "<label>"`. In Rex the tab name is also how `orch workers` finds a worker, so keep one of the four prefixes on it.
 
@@ -90,7 +91,13 @@ If you restart, run `/orch` again in your new session. It re-adopts workers thro
 ## Cross-item effects and finishing
 
 - When one worker's change affects another item, for example the same behavior being implemented twice, stop the other worker and tell the user.
-- When an item merges or is dropped, relabel its tab `done: <item>` and ask before closing it. Close it with `rex window close <window>` in Rex, `herdr-app do tab.close --id <tab> --confirmed true` in herdr-app, or `herdr tab close <tab>` in the TUI.
+- **Close finished tabs yourself, without asking.** An item is finished when its PR merges or is dropped, or, for a review or research item, when its report has been delivered and acted on (comments posted, decisions taken). Then:
+  1. Check the worker is idle and its last turn ended with a STATUS line. Never close a tab mid-turn, or one the user is typing in.
+  2. Record its name, item and session id (from `orch workers`) in a scratchpad file, so it can be resumed later.
+  3. Close it: `rex window close <window>` in Rex, `herdr-app do tab.close --id <tab> --confirmed true` in herdr-app, or `herdr tab close <tab>` in the TUI.
+  4. Tell the user in one line which tabs you closed.
+- `done:` is a brief state between finishing and closing, not a place to park tabs. On each `/orch` start, close any `done:` tabs left over.
+- Closing a tab never removes its worktree or branch. Ask before deleting those.
 
 ## Rules for you
 
