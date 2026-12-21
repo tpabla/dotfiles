@@ -1,0 +1,52 @@
+/* Cyberpunk pastel, the palette of nvim/mermaid/cyberpunk.css.
+   Headings follow render-markdown.lua's order: mint, cyan, pink, orange, rose, violet. */
+:root {
+  --mddog-base: github-dark;
+
+  --mddog-bg: #1a1a2e;
+  --mddog-fg: #e6dcf5;
+  --mddog-fg-muted: #9a93c0;
+  --mddog-fg-bright: #f3eaff;
+  --mddog-selection-bg: #3d2240;
+  --mddog-bar-bg: #22203a;
+  --mddog-border: #3a3456;
+  --mddog-skeleton: #2f2a4d;
+
+  --mddog-text: #f3eaff;
+  --mddog-text-muted: #9a93c0;
+  --mddog-heading: #f3eaff;
+  --mddog-heading-colors: #8affc1 #7fe7ff #ff8ad8 #ffc38a #ffb3e6 #c4a7ff;
+  --mddog-link: #7fe7ff;
+  --mddog-accent: #ff8ad8;
+  --mddog-code-bg: #282a36;
+  --mddog-code-fg: #8affc1;
+  --mddog-pre-bg: #22203a;
+  --mddog-alt-bg: #22203a;
+  --mddog-rule: #c4a7ff;
+  --mddog-mark-bg: #4a1f4a;
+  --mddog-text-selection: #3d2240;
+
+  --mddog-alert-note: #7fe7ff;
+  --mddog-alert-tip: #8affc1;
+  --mddog-alert-important: #c4a7ff;
+  --mddog-alert-warning: #ffc38a;
+  --mddog-alert-caution: #ff9a9a;
+  --mddog-alert-note-bar: #7fe7ff;
+  --mddog-alert-tip-bar: #8affc1;
+  --mddog-alert-important-bar: #c4a7ff;
+  --mddog-alert-warning-bar: #ffc38a;
+  --mddog-alert-caution-bar: #ff9a9a;
+  --mddog-diff-add-bg: #1f3d33;
+  --mddog-diff-del-bg: #402828;
+  --mddog-button-bg: #2f2a4d;
+
+  --mddog-pl-comment: #6272a4;
+  --mddog-pl-keyword: #ff8ad8;
+  --mddog-pl-string: #f9f28b;
+  --mddog-pl-constant: #c4a7ff;
+  --mddog-pl-entity: #7fe7ff;
+  --mddog-pl-inserted: #c8ff8a;
+  --mddog-pl-deleted: #ff9a9a;
+  --mddog-pl-variable: #ffc38a;
+  --mddog-pl-tag: #ff8ad8;
+}
