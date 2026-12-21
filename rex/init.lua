@@ -10,10 +10,13 @@ rex.bind("ctrl+b>h", "pane.focus", { direction = "left" })
 rex.bind("ctrl+b>j", "pane.focus", { direction = "down" })
 rex.bind("ctrl+b>k", "pane.focus", { direction = "up" })
 rex.bind("ctrl+b>l", "pane.focus", { direction = "right" })
+rex.bind("ctrl+b>shift+h", "pane.move", { direction = "left" })
 rex.bind("ctrl+b>shift+j", "pane.move", { direction = "down" })
 rex.bind("ctrl+b>shift+k", "pane.move", { direction = "up" })
+rex.bind("ctrl+b>shift+l", "pane.move", { direction = "right" })
 rex.bind("ctrl+b>shift+'", "pane.split", { direction = "down" })
 rex.bind("ctrl+b>shift+5", "pane.split", { direction = "right" })
+rex.bind("ctrl+b>x", "pane.close")
 
 -- vim-aware pane navigation (tmux.conf:71-74): vim keeps the key, otherwise focus moves
 local vim_names = {
