@@ -15,6 +15,7 @@ brew "fzf"
 brew "gh"
 brew "jq"
 brew "lazygit"
+brew "mddog"
 brew "ripgrep"
 
 # Images in nvim markdown (snacks.image): conversion and mermaid diagrams

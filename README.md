@@ -30,6 +30,7 @@ What gets linked:
 | --- | --- |
 | `fish/` | `~/.config/fish` |
 | `kitty/` | `~/.config/kitty` |
+| `mddog/` | `~/.config/mddog` |
 | `nvim/` | `~/.config/nvim` |
 | `tmux/` | `~/.config/tmux` |
 | `herdr/config.toml` | `~/.config/herdr/config.toml` |
