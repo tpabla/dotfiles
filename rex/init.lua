@@ -2,6 +2,7 @@
 rex.bind("ctrl+b>ctrl+b", "pane.send_key", { key = "ctrl+b" })
 rex.bind("ctrl+b>c", "client.tab.new")
 rex.bind("ctrl+b>s", "session.switch")
+rex.bind("ctrl+b>shift+4", "session.rename")
 rex.bind("ctrl+b>w", "pane.go_to")
 rex.bind("ctrl+b>n", "client.tab.next")
 rex.bind("ctrl+b>p", "client.tab.previous")
