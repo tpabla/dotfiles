@@ -213,75 +213,12 @@ else
   done
 fi
 
-step "Agent hook permissions"
-if [ -f "$DOTFILES/agents/agent-status-hook.sh" ] && [ ! -x "$DOTFILES/agents/agent-status-hook.sh" ]; then
-  run chmod +x "$DOTFILES/agents/agent-status-hook.sh"
-  info "made agent-status-hook.sh executable"
-else
-  info "agent-status-hook.sh already executable"
-fi
-
-step "Agent status hooks"
-# tmux-agent-status reads Claude Code and Codex lifecycle hooks. Codex loads a
-# whole hooks.json, so it can simply be linked. Claude Code keeps hooks inside
-# settings.json alongside unrelated settings, so that one is merged, not linked.
+step "Codex hooks"
 link agents/codex-hooks.json "$HOME/.codex/hooks.json"
-# pi ships no hooks file, so the reporter is a pi extension instead. It resolves
-# agent-status-hook.sh as a sibling through this symlink.
-link agents/pi-agent-status.ts "$HOME/.pi/agent/extensions/pi-agent-status.ts"
 info "enable Codex hooks: add [features] hooks = true to ~/.codex/config.toml,"
 info "then run /hooks inside Codex and trust the commands"
 
-CLAUDE_SETTINGS="$HOME/.claude/settings.json"
-CLAUDE_HOOKS="$DOTFILES/agents/claude-hooks.json"
-# Hooks are added by command, so hooks configured outside this repo are kept
-# and rerunning never duplicates an entry.
-MISSING_HOOKS_JQ='[.[0].hooks // {} | .[][]?.hooks[]?.command] as $have
-  | [.[1].hooks[][].hooks[].command | select(. as $c | $have | any(. == $c) | not)]'
-ADD_HOOKS_JQ='reduce (.[1].hooks | to_entries[]) as $e (.[0];
-  reduce $e.value[] as $grp (.;
-    reduce $grp.hooks[] as $h (.;
-      if [.hooks[$e.key][]?.hooks[]?.command] | any(. == $h.command) then .
-      else .hooks[$e.key] = ((.hooks[$e.key] // []) + [$grp | .hooks = [$h]]) end)))'
-if ! command -v jq >/dev/null 2>&1; then
-  info "jq not found; skipping Claude Code hook merge"
-else
-  settings_json() { cat "$CLAUDE_SETTINGS" 2>/dev/null || echo '{}'; }
-  missing="$(jq -rs "$MISSING_HOOKS_JQ | .[]" <(settings_json) "$CLAUDE_HOOKS")"
-  if [ -z "$missing" ]; then
-    info "Claude Code hooks already installed"
-  else
-    reply=y
-    if [ "$CONFLICT_MODE" = ask ]; then
-      printf '  add these hooks to %s?\n' "$CLAUDE_SETTINGS"
-      printf '%s\n' "$missing" | sed 's/^/    /'
-      read -r -p "    existing hooks are kept [y/N] " reply </dev/tty
-    fi
-    case "$reply" in
-      y|Y)
-        if [ "$DRY_RUN" = 1 ]; then
-          info "would add hooks to $CLAUDE_SETTINGS:"
-          printf '%s\n' "$missing" | sed 's/^/    /'
-        else
-          [ -f "$CLAUDE_SETTINGS" ] && cp "$CLAUDE_SETTINGS" "$CLAUDE_SETTINGS.bak.$STAMP"
-          mkdir -p "$(dirname "$CLAUDE_SETTINGS")"
-          if jq -s "$ADD_HOOKS_JQ" <(settings_json) "$CLAUDE_HOOKS" \
-               > "$CLAUDE_SETTINGS.tmp" && mv "$CLAUDE_SETTINGS.tmp" "$CLAUDE_SETTINGS"; then
-            info "added hooks to $CLAUDE_SETTINGS"
-          else
-            rm -f "$CLAUDE_SETTINGS.tmp"
-            info "merge failed; $CLAUDE_SETTINGS left unchanged"
-          fi
-        fi
-        ;;
-      *) info "skipped Claude Code hook merge" ;;
-    esac
-  fi
-fi
-
 step "herdr hooks"
-# After the agent-status merge above: jq's * replaces whole hook arrays, which
-# would drop these entries. install-hooks only appends what is missing.
 if command -v jq >/dev/null 2>&1; then
   run "$DOTFILES/skills/orch/scripts/install-hooks" --register-only
 else

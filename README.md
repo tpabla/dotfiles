@@ -36,7 +36,6 @@ What gets linked:
 | `herdr/config.toml` | `~/.config/herdr/config.toml` |
 | `rex/init.lua` | `~/.config/rex/init.lua` |
 | `agents/codex-hooks.json` | `~/.codex/hooks.json` |
-| `agents/pi-agent-status.ts` | `~/.pi/agent/extensions/pi-agent-status.ts` |
 | `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` |
 | `codex/AGENTS.md` | `~/.codex/AGENTS.md` |
 | `pi/settings.json` | `~/.pi/agent/settings.json` |
@@ -88,27 +87,9 @@ ln -s /path/to/dotfiles/tmux ~/.config/tmux
 
 Open tmux and press `prefix + I` to install plugins.
 
-## Agent status in tmux
+## Agent hooks
 
-[tmux-agent-status](https://github.com/samleeney/tmux-agent-status) gives every tmux session a sidebar and a status-line summary showing which coding agents are working, waiting, or done, plus an `fzf` switcher across sessions, windows, and panes.
-
-State comes from each agent's own lifecycle hooks, not from screen scraping, so it reflects what the agent actually reports.
-
-| Key | Action |
-| --- | --- |
-| `prefix + S` | fzf switcher popup (`ctrl-f` toggles tree/agents view) |
-| `prefix + o` | Focus or create the sidebar |
-| `prefix + N` | Jump to the next inbox item |
-| `prefix + W` | Wait mode for the current session or pane |
-| `prefix + P` | Park the current session or pane |
-
-`park` is remapped from the plugin's default `p` so tmux keeps `previous-window`. The other keys are unbound in stock tmux.
-
-Status glyphs: Claude `✳`, Codex `⬢`, other `●` — yellow pulsing while working, cyan waiting, magenta asking, green done.
-
-### Hooks
-
-`install.sh` links `agents/codex-hooks.json` to `~/.codex/hooks.json` and offers to add the hooks in `agents/claude-hooks.json` to `~/.claude/settings.json` (backing it up first). The Claude ones are merged rather than linked because `settings.json` holds unrelated settings. Hooks are matched by command: missing ones are added, and hooks you configured yourself are kept. The herdr hooks (`herdr-context.sh`, which tells Claude whether it is running in the herdr TUI or herdr-app, and `orch-worker-activity.sh`) are registered separately by `skills/orch/scripts/install-hooks`, so each is added once.
+`install.sh` links `agents/codex-hooks.json` (herdr and Rex session hooks) to `~/.codex/hooks.json`. For Claude Code, `skills/orch/scripts/install-hooks` registers the herdr hooks in `~/.claude/settings.json`: `herdr-context.sh`, which tells Claude whether it is running in the herdr TUI or herdr-app, and `orch-worker-activity.sh`. Only missing hooks are added, so ones you configured yourself are kept.
 
 Codex additionally needs hooks enabled and trusted:
 
@@ -119,28 +100,6 @@ hooks = true
 ```
 
 Then run `/hooks` inside Codex and trust the commands — Codex will not run non-managed command hooks until they are trusted.
-
-### pi
-
-The plugin ships hook handlers for Claude Code, Codex, and Devin, but nothing for pi, so `agents/pi-agent-status.ts` is a pi extension that fills that role. It translates pi lifecycle events into the same status files via `agents/agent-status-hook.sh`.
-
-Events are the ones pi 0.69.0 actually emits (`dist/core/extensions/types.d.ts`):
-
-| pi event | reported state |
-| --- | --- |
-| `session_start` (TUI only) | `done` (seeds the pane) |
-| `input` | `working`, and clears wait/park |
-| `agent_start` | `working` |
-| `tool_execution_start` | `working` |
-| `agent_end` | `done` |
-| `session_shutdown` | `done` |
-
-Two caveats:
-
-- pi exposes no permission/approval event, so `wait` is not derivable — pi reports `working` and `done` only.
-- pi is not in the plugin's glyph table, so it renders as the generic `●` rather than a dedicated symbol.
-
-`agent-status-hook.sh` is a generic writer (`<agent> <working|done|wait>`), so any other agent can be wired up the same way without new code.
 
 ## Agent configuration
 
@@ -155,7 +114,7 @@ Global instructions and settings for each agent, so a fresh machine gets the sam
 
 **`~/.codex/config.toml` is deliberately not in this repo** — it holds the WorkWeave OTEL ingest token, plus machine-local state like per-project `trust_level` entries. To version it, move the token to an environment variable and commit the redacted file.
 
-`~/.claude/settings.json` is also not versioned: it mixes machine-local state with the agent-status hooks, so `install.sh` merges just the hook block into it instead of replacing the file.
+`~/.claude/settings.json` is also not versioned: it holds machine-local state, so `install.sh` adds just the herdr hooks to it instead of replacing the file.
 
 Note that `pi/settings.json` is rewritten by pi itself (theme, `lastChangelogVersion`), so expect it to show up as modified from time to time.
 
