@@ -1,0 +1,24 @@
+# Debian/Ubuntu counterpart of the Brewfile. mddog and mermaid-cli are not in
+# apt; lib/packages.sh installs them.
+
+# Shell and terminal
+fish
+kitty
+
+# Editor and multiplexer
+neovim
+tmux
+
+# CLI tools
+eza
+fzf
+gh
+jq
+lazygit
+ripgrep
+
+# Images in nvim markdown (snacks.image)
+imagemagick
+
+# Needed to install mddog
+curl

@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Installs dotfiles: Homebrew packages, config symlinks, tmux plugin manager,
+# Installs dotfiles: Homebrew or apt packages, config symlinks, tmux plugin manager,
 # and herdr plugins. Safe to rerun; never clobbers without asking.
 set -uo pipefail
 
 DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STAMP="$(date +%Y%m%d%H%M%S)"
 
+. "$DOTFILES/lib/packages.sh"
+PLATFORM="$(detect_platform "$(uname -s)" /etc/os-release)"
+
 DRY_RUN=0
-SKIP_BREW=0
+SKIP_PACKAGES=0
 CONFLICT_MODE=ask   # ask | backup | skip
 SKILLS_MODE=ask     # ask | all | none
 
@@ -19,7 +22,7 @@ usage: ./install.sh [options]
   --backup-all      Back up every conflict instead of prompting
   --all-skills      Install every skill in skills/ without asking
   --skip-conflicts  Leave every conflict untouched instead of prompting
-  --no-brew         Skip `brew bundle`
+  --no-packages     Skip installing packages (--no-brew also works)
   -h, --help        Show this message
 
 Each skill in skills/ is confirmed individually before it is installed at the
@@ -37,7 +40,7 @@ while [ $# -gt 0 ]; do
     --backup-all) CONFLICT_MODE=backup ;;
     --all-skills) SKILLS_MODE=all ;;
     --skip-conflicts) CONFLICT_MODE=skip ;;
-    --no-brew) SKIP_BREW=1 ;;
+    --no-packages|--no-brew) SKIP_PACKAGES=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -136,29 +139,25 @@ link() {
   info "linked $target -> $src"
 }
 
-step "Homebrew packages"
-if [ "$SKIP_BREW" = 1 ]; then
-  info "skipped (--no-brew)"
-elif ! command -v brew >/dev/null 2>&1; then
-  info "Homebrew not found, skipping. Install it from https://brew.sh then rerun."
+step "Packages ($PLATFORM)"
+if [ "$SKIP_PACKAGES" = 1 ]; then
+  info "skipped (--no-packages)"
 else
-  if [ "$DRY_RUN" = 1 ]; then
-    brew bundle check --file "$DOTFILES/Brewfile" || true
-  else
-    brew bundle --file "$DOTFILES/Brewfile"
-  fi
+  install_packages "$PLATFORM" "$DOTFILES"
 fi
 
-step "Mermaid renderer"
-# Homebrew's mermaid-cli skips puppeteer's postinstall, so mmdc has no browser
-# to render with. Its bundled installer fetches the matching headless shell;
-# rerun after `brew upgrade mermaid-cli`.
-if ! command -v brew >/dev/null 2>&1 || ! brew list mermaid-cli >/dev/null 2>&1; then
-  info "mermaid-cli not installed, skipping"
-else
-  PUPPETEER_INSTALL="$(brew --prefix mermaid-cli)/libexec/lib/node_modules/@mermaid-js/mermaid-cli/node_modules/puppeteer/install.mjs"
-  run env PUPPETEER_CHROME_SKIP_DOWNLOAD=true PUPPETEER_FIREFOX_SKIP_DOWNLOAD=true \
-    "$(brew --prefix node)/bin/node" "$PUPPETEER_INSTALL"
+if [ "$PLATFORM" = macos ]; then
+  step "Mermaid renderer"
+  # Homebrew's mermaid-cli skips puppeteer's postinstall, so mmdc has no browser
+  # to render with. Its bundled installer fetches the matching headless shell;
+  # rerun after `brew upgrade mermaid-cli`.
+  if ! command -v brew >/dev/null 2>&1 || ! brew list mermaid-cli >/dev/null 2>&1; then
+    info "mermaid-cli not installed, skipping"
+  else
+    PUPPETEER_INSTALL="$(brew --prefix mermaid-cli)/libexec/lib/node_modules/@mermaid-js/mermaid-cli/node_modules/puppeteer/install.mjs"
+    run env PUPPETEER_CHROME_SKIP_DOWNLOAD=true PUPPETEER_FIREFOX_SKIP_DOWNLOAD=true \
+      "$(brew --prefix node)/bin/node" "$PUPPETEER_INSTALL"
+  fi
 fi
 
 step "Config symlinks"
@@ -167,22 +166,27 @@ link kitty "$HOME/.config/kitty"
 link nvim  "$HOME/.config/nvim"
 link tmux  "$HOME/.config/tmux"
 link mddog "$HOME/.config/mddog"
-link herdr/config.toml "$HOME/.config/herdr/config.toml"
-link rex/init.lua "$HOME/.config/rex/init.lua"
-link herdr-app/mods/orchestra "$HOME/.config/herdr-app/mods/orchestra" "$HOME/.config/herdr-app/backups/mods/orchestra"
-link herdr-app/themes/neon.json "$HOME/.config/herdr-app/themes/neon.json"
-link herdr-app/mods/vim-nav "$HOME/.config/herdr-app/mods/vim-nav" "$HOME/.config/herdr-app/backups/mods/vim-nav"
-link herdr-app/mods/prefix "$HOME/.config/herdr-app/mods/prefix" "$HOME/.config/herdr-app/backups/mods/prefix"
-link herdr-app/layouts/main-vim-nav.json "$HOME/.config/herdr-app/layouts/main-vim-nav.json"
-link herdr-app/keys.json "$HOME/.config/herdr-app/keys.json"
+# herdr and Rex are only used on the Macs.
+if [ "$PLATFORM" = macos ]; then
+  link herdr/config.toml "$HOME/.config/herdr/config.toml"
+  link rex/init.lua "$HOME/.config/rex/init.lua"
+  link herdr-app/mods/orchestra "$HOME/.config/herdr-app/mods/orchestra" "$HOME/.config/herdr-app/backups/mods/orchestra"
+  link herdr-app/themes/neon.json "$HOME/.config/herdr-app/themes/neon.json"
+  link herdr-app/mods/vim-nav "$HOME/.config/herdr-app/mods/vim-nav" "$HOME/.config/herdr-app/backups/mods/vim-nav"
+  link herdr-app/mods/prefix "$HOME/.config/herdr-app/mods/prefix" "$HOME/.config/herdr-app/backups/mods/prefix"
+  link herdr-app/layouts/main-vim-nav.json "$HOME/.config/herdr-app/layouts/main-vim-nav.json"
+  link herdr-app/keys.json "$HOME/.config/herdr-app/keys.json"
+fi
 
 # Global agent instructions. Kept per-agent because the wording differs
 # (each file names its own agent).
 link claude/CLAUDE.md "$HOME/.claude/CLAUDE.md"
-# herdr hooks live in the orch skill; every session uses herdr-context.sh, so they
-# are linked even when the skill itself is declined below.
-link skills/orch/hooks/herdr-context.sh "$HOME/.claude/hooks/herdr-context.sh"
-link skills/orch/hooks/orch-worker-activity.sh "$HOME/.claude/hooks/orch-worker-activity.sh"
+if [ "$PLATFORM" = macos ]; then
+  # herdr hooks live in the orch skill; every session uses herdr-context.sh, so they
+  # are linked even when the skill itself is declined below.
+  link skills/orch/hooks/herdr-context.sh "$HOME/.claude/hooks/herdr-context.sh"
+  link skills/orch/hooks/orch-worker-activity.sh "$HOME/.claude/hooks/orch-worker-activity.sh"
+fi
 link codex/AGENTS.md  "$HOME/.codex/AGENTS.md"
 # pi rewrites this file itself (theme, lastChangelogVersion), so expect churn.
 link pi/settings.json "$HOME/.pi/agent/settings.json"
@@ -213,16 +217,18 @@ else
   done
 fi
 
-step "Codex hooks"
-link agents/codex-hooks.json "$HOME/.codex/hooks.json"
-info "enable Codex hooks: add [features] hooks = true to ~/.codex/config.toml,"
-info "then run /hooks inside Codex and trust the commands"
+if [ "$PLATFORM" = macos ]; then
+  step "Codex hooks"
+  link agents/codex-hooks.json "$HOME/.codex/hooks.json"
+  info "enable Codex hooks: add [features] hooks = true to ~/.codex/config.toml,"
+  info "then run /hooks inside Codex and trust the commands"
 
-step "herdr hooks"
-if command -v jq >/dev/null 2>&1; then
-  run "$DOTFILES/skills/orch/scripts/install-hooks" --register-only
-else
-  info "jq not found; skipping herdr hook registration"
+  step "herdr hooks"
+  if command -v jq >/dev/null 2>&1; then
+    run "$DOTFILES/skills/orch/scripts/install-hooks" --register-only
+  else
+    info "jq not found; skipping herdr hook registration"
+  fi
 fi
 
 step "tmux plugin manager"
@@ -238,7 +244,9 @@ step "herdr plugins"
 # herdr has no way to declare plugins in config.toml, so herdr/plugins.txt
 # lists them and anything missing is installed here.
 PLUGIN_LIST="$DOTFILES/herdr/plugins.txt"
-if ! command -v herdr >/dev/null 2>&1; then
+if [ "$PLATFORM" != macos ]; then
+  info "macOS only, skipping"
+elif ! command -v herdr >/dev/null 2>&1; then
   info "herdr not installed, skipping"
 elif [ ! -f "$PLUGIN_LIST" ]; then
   info "no herdr/plugins.txt, skipping"

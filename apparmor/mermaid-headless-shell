@@ -1,0 +1,10 @@
+# Lets puppeteer's headless Chrome, which mermaid-cli renders with, use its own
+# sandbox on Ubuntu. Same shape as Ubuntu's stock chrome profile.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile mermaid-headless-shell @{HOME}/.cache/puppeteer/chrome-headless-shell/*/chrome-headless-shell-linux*/chrome-headless-shell flags=(unconfined) {
+  userns,
+
+  include if exists <local/mermaid-headless-shell>
+}
