@@ -1,0 +1,25 @@
+---
+import { Image } from 'astro:assets';
+import type { CollectionEntry } from 'astro:content';
+import ExternalLink from './ExternalLink.astro';
+
+type Props = Pick<CollectionEntry<'entries'>['data'], 'name' | 'picture' | 'links'>;
+
+const { name, picture, links } = Astro.props;
+---
+
+<article>
+  {
+    picture && (
+      <Image
+        src={picture.src}
+        alt={picture.alt}
+        widths={[320, 640, 960]}
+        sizes="(min-width: 640px) 420px, 100vw"
+      />
+    )
+  }
+  <h3>{name}</h3>
+  <slot />
+  {links.map((link) => <ExternalLink {...link} />)}
+</article>

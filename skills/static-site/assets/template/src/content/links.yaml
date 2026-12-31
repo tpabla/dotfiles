@@ -1,0 +1,7 @@
+- id: astro-docs
+  group: Planning
+  label: Astro docs
+  url: https://docs.astro.build
+  why: Replace this with why the link matters.
+  official: true
+  order: 1

@@ -1,0 +1,48 @@
+---
+import { getCollection, getEntry, render } from 'astro:content';
+import ExternalLink from '../components/ExternalLink.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { navPages } from '../data/nav';
+
+const welcome = await getEntry('pages', 'welcome');
+if (!welcome) throw new Error('src/content/pages/welcome.mdx is missing');
+const { Content } = await render(welcome);
+
+const links = (await getCollection('links')).sort((a, b) => a.data.order - b.data.order);
+const linkGroups = [...new Set(links.map(({ data }) => data.group))].map((group) => ({
+  group,
+  items: links.filter(({ data }) => data.group === group),
+}));
+---
+
+<BaseLayout title="__SITE_NAME__" description="__DESCRIPTION__">
+  <h1>{welcome.data.title}</h1>
+  <Content />
+
+  <ul>
+    {
+      navPages.map(({ href, label, blurb }) => (
+        <li>
+          <a href={href}>{label}</a>
+          <p>{blurb}</p>
+        </li>
+      ))
+    }
+  </ul>
+
+  {
+    linkGroups.map(({ group, items }) => (
+      <section>
+        <h2>{group}</h2>
+        <ul>
+          {items.map(({ data }) => (
+            <li>
+              <ExternalLink label={data.label} url={data.url} official={data.official} />
+              <p>{data.why}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</BaseLayout>
