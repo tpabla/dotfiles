@@ -12,7 +12,6 @@ PLATFORM="$(detect_platform "$(uname -s)" /etc/os-release)"
 DRY_RUN=0
 SKIP_PACKAGES=0
 CONFLICT_MODE=ask   # ask | backup | skip
-SKILLS_MODE=ask     # ask | all | none
 
 usage() {
   cat <<'USAGE'
@@ -20,13 +19,11 @@ usage: ./install.sh [options]
 
   --dry-run         Show what would happen, change nothing
   --backup-all      Back up every conflict instead of prompting
-  --all-skills      Install every skill in skills/ without asking
   --skip-conflicts  Leave every conflict untouched instead of prompting
   --no-packages     Skip installing packages (--no-brew also works)
   -h, --help        Show this message
 
-Each skill in skills/ is confirmed individually before it is installed at the
-user level in ~/.claude/skills.
+Every skill in skills/ is installed at the user level in ~/.claude/skills.
 
 Existing files and directories are never deleted. A backup moves the current
 path to <name>.bak.<timestamp> alongside it, then creates the symlink. An
@@ -38,7 +35,6 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
     --backup-all) CONFLICT_MODE=backup ;;
-    --all-skills) SKILLS_MODE=all ;;
     --skip-conflicts) CONFLICT_MODE=skip ;;
     --no-packages|--no-brew) SKIP_PACKAGES=1 ;;
     -h|--help) usage; exit 0 ;;
@@ -52,10 +48,6 @@ if [ ! -t 0 ]; then
   if [ "$CONFLICT_MODE" = ask ]; then
     CONFLICT_MODE=skip
     echo "note: stdin is not a terminal, conflicts will be skipped"
-  fi
-  if [ "$SKILLS_MODE" = ask ]; then
-    SKILLS_MODE=none
-    echo "note: stdin is not a terminal, skills will be skipped"
   fi
 fi
 
@@ -183,7 +175,7 @@ fi
 link claude/CLAUDE.md "$HOME/.claude/CLAUDE.md"
 if [ "$PLATFORM" = macos ]; then
   # herdr hooks live in the orch skill; every session uses herdr-context.sh, so they
-  # are linked even when the skill itself is declined below.
+  # are linked on their own, apart from the skill itself.
   link skills/orch/hooks/herdr-context.sh "$HOME/.claude/hooks/herdr-context.sh"
   link skills/orch/hooks/orch-worker-activity.sh "$HOME/.claude/hooks/orch-worker-activity.sh"
 fi
@@ -191,31 +183,13 @@ link codex/AGENTS.md  "$HOME/.codex/AGENTS.md"
 # pi rewrites this file itself (theme, lastChangelogVersion), so expect churn.
 link pi/settings.json "$HOME/.pi/agent/settings.json"
 
-# Skills land in ~/.claude/skills, where they apply to every project, so each one
-# is opt-in per run rather than linked wholesale.
+# A replaced skill is backed up outside ~/.claude/skills so it isn't loaded twice.
 step "Claude skills"
-if [ "$SKILLS_MODE" = none ]; then
-  info "skipped (no approval possible non-interactively; use --all-skills)"
-else
-  for skill in "$DOTFILES"/skills/*/; do
-    [ -d "$skill" ] || continue
-    name="$(basename "$skill")"
-    target="$HOME/.claude/skills/$name"
-    if [ -L "$target" ] && [ "$(readlink "$target")" = "${DOTFILES}/skills/$name" ]; then
-      ALREADY=$((ALREADY + 1))
-      continue
-    fi
-    if [ "$SKILLS_MODE" = ask ]; then
-      printf '  skill "%s" -> %s\n' "$name" "$target"
-      read -r -p "    install at the user level? [y/N] " reply </dev/tty
-      case "$reply" in
-        y|Y) ;;
-        *) SKIPPED=$((SKIPPED + 1)); SKIPPED_PATHS+=("$target"); info "declined $name"; continue ;;
-      esac
-    fi
-    link "skills/$name" "$target" "$HOME/.claude/skill-backups/$name"
-  done
-fi
+for skill in "$DOTFILES"/skills/*/; do
+  [ -d "$skill" ] || continue
+  name="$(basename "$skill")"
+  link "skills/$name" "$HOME/.claude/skills/$name" "$HOME/.claude/skill-backups/$name"
+done
 
 if [ "$PLATFORM" = macos ]; then
   step "Codex hooks"

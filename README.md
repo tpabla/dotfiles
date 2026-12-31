@@ -12,17 +12,16 @@ cd ~/Personal/dotfiles
 
 `install.sh` detects the system and installs its packages, symlinks each config into `~/.config`, clones TPM, and installs the herdr plugins listed in `herdr/plugins.txt` (add a line there to manage another one; plugins installed by hand are reported, not removed). It is safe to rerun: symlinks that already point at this repo are left alone, and nothing is ever deleted.
 
-When a real file or directory already sits at a target path, the script stops and asks. Choosing **b** moves the existing path to `<name>.bak.<timestamp>` next to it and then links; choosing **s** leaves it untouched and reports it in the summary. Skills in `skills/` are confirmed one at a time, since they install at the user level in `~/.claude/skills` and apply to every project.
+When a real file or directory already sits at a target path, the script stops and asks. Choosing **b** moves the existing path to `<name>.bak.<timestamp>` next to it and then links; choosing **s** leaves it untouched and reports it in the summary. Every skill in `skills/` is linked into `~/.claude/skills` without asking, so it applies to every project.
 
 | Flag | Effect |
 | --- | --- |
 | `--dry-run` | Print what would happen, change nothing |
 | `--backup-all` | Back up every conflict instead of prompting |
 | `--skip-conflicts` | Leave every conflict untouched instead of prompting |
-| `--all-skills` | Install every skill without asking |
 | `--no-packages` | Skip installing packages (`--no-brew` also works) |
 
-Without a terminal on stdin (piped or CI), conflicts and skills are skipped rather than guessed at.
+Without a terminal on stdin (piped or CI), conflicts are skipped rather than guessed at.
 
 Packages and links depend on the system:
 
