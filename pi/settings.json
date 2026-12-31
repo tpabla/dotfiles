@@ -2,7 +2,7 @@
   "defaultModel": "gpt-5.4",
   "defaultProvider": "openai-codex",
   "defaultThinkingLevel": "medium",
-  "lastChangelogVersion": "1.10.0",
+  "lastChangelogVersion": "1.12.0",
   "theme": "dark",
   "enabledModels": [
     "Muse-Glimmer-1.5-30B-Uncensored-MLX-oQ8e",

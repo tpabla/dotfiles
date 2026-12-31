@@ -20,5 +20,8 @@ ripgrep
 # Images in nvim markdown (snacks.image)
 imagemagick
 
+# Needed to run the ComfyUI AppImage
+libfuse2t64
+
 # Needed to install mddog
 curl

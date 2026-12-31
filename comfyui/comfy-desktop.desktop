@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ComfyUI
+TryExec=/home/taran/Applications/ComfyUi.AppImage
+Exec=/home/taran/Applications/ComfyUi.AppImage --no-sandbox %U
+Icon=/home/taran/.local/share/icons/comfyui.png
+StartupWMClass=comfy-desktop
+Categories=Graphics;

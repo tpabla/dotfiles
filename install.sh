@@ -158,6 +158,10 @@ link kitty "$HOME/.config/kitty"
 link nvim  "$HOME/.config/nvim"
 link tmux  "$HOME/.config/tmux"
 link mddog "$HOME/.config/mddog"
+if [ "$PLATFORM" = debian ]; then
+  link comfyui/comfy-desktop.desktop "$HOME/.local/share/applications/comfy-desktop.desktop"
+  link comfyui/comfyui.png "$HOME/.local/share/icons/comfyui.png"
+fi
 # herdr and Rex are only used on the Macs.
 if [ "$PLATFORM" = macos ]; then
   link herdr/config.toml "$HOME/.config/herdr/config.toml"

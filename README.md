@@ -42,6 +42,8 @@ What gets linked:
 | `mddog/` | `~/.config/mddog` |
 | `nvim/` | `~/.config/nvim` |
 | `tmux/` | `~/.config/tmux` |
+| `comfyui/comfy-desktop.desktop` | `~/.local/share/applications/comfy-desktop.desktop` (Debian/Ubuntu) |
+| `comfyui/comfyui.png` | `~/.local/share/icons/comfyui.png` (Debian/Ubuntu) |
 | `herdr/config.toml` | `~/.config/herdr/config.toml` |
 | `rex/init.lua` | `~/.config/rex/init.lua` |
 | `agents/codex-hooks.json` | `~/.codex/hooks.json` |
@@ -95,6 +97,12 @@ ln -s /path/to/dotfiles/tmux ~/.config/tmux
 ```
 
 Open tmux and press `prefix + I` to install plugins.
+
+## ComfyUI
+
+App menu entry and icon for the ComfyUI desktop AppImage on Ubuntu. Download the AppImage separately, save it as `~/Applications/ComfyUi.AppImage` and make it executable; the entry stays hidden until it is there. `.desktop` files cannot expand `~`, so edit the `/home/taran` paths if the username differs.
+
+The filename and `StartupWMClass` must match the window's ID (`comfy-desktop`), or GNOME will not focus the open window.
 
 ## Agent hooks
 
